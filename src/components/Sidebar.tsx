@@ -1,0 +1,856 @@
+import { useRef } from 'react';
+import type { CarveParams, LightParams, WoodOptions } from '../lib/carveSurface';
+import type { BoardShape } from '../lib/geometry';
+import { PAGE_SIZES, type PageSizeId, type PrintSettings } from '../lib/print';
+import type { TemplateSettings } from '../lib/template';
+import type { Layout, TypographyOptions } from '../lib/textLayout';
+import type { TextBoxMode } from '../lib/textArea';
+import { formatLength, type Unit } from '../lib/units';
+import type {
+  Appearance,
+  Dimensions,
+  Doc,
+  OutlineState,
+  ProjectMeta,
+  SelectionSettings,
+  TextBoxSettings,
+} from '../types';
+import FontPicker from './FontPicker';
+import {
+  Button,
+  ColourInput,
+  Field,
+  LengthInput,
+  LightPad,
+  Row,
+  Section,
+  Segmented,
+  Slider,
+  Toggle,
+} from './ui';
+
+export interface Updaters {
+  set: (partial: Partial<Doc>) => void;
+  typography: (p: Partial<TypographyOptions>) => void;
+  selection: (p: Partial<SelectionSettings>) => void;
+  dims: (p: Partial<Dimensions>) => void;
+  outline: (p: Partial<OutlineState>) => void;
+  textBox: (p: Partial<TextBoxSettings>) => void;
+  carve: (p: Partial<CarveParams>) => void;
+  light: (p: Partial<LightParams>) => void;
+  appearance: (p: Partial<Appearance>) => void;
+  wood: (p: Partial<WoodOptions>) => void;
+  template: (p: Partial<TemplateSettings>) => void;
+  print: (p: Partial<PrintSettings>) => void;
+}
+
+interface Props {
+  doc: Doc;
+  update: Updaters;
+  layout: Layout | null;
+  hasImage: boolean;
+  hasTrace: boolean;
+  animate: boolean;
+  animateSpeed: number;
+  onAnimate: (v: boolean) => void;
+  onAnimateSpeed: (v: number) => void;
+  onUpload: (file: File) => void;
+  onClearImage: () => void;
+  onDetect: () => void;
+  onResetSelection: () => void;
+  onCustomFont: (file: File) => void;
+  onWidth: (mm: number) => void;
+  onHeight: (mm: number) => void;
+  projects: ProjectMeta[];
+  currentId: string;
+  onOpenProject: (id: string) => void;
+  onDeleteProject: (id: string) => void;
+  onNewProject: () => void;
+  onExportProject: () => void;
+  onImportProject: (file: File) => void;
+  saveState: 'idle' | 'saving' | 'saved';
+  onError: (m: string) => void;
+}
+
+const SHAPES: Array<{ value: BoardShape; label: string }> = [
+  { value: 'rect', label: 'Rectangle' },
+  { value: 'rounded', label: 'Rounded' },
+  { value: 'ellipse', label: 'Oval' },
+  { value: 'plaque', label: 'Plaque' },
+  { value: 'shield', label: 'Shield' },
+];
+
+export default function Sidebar(props: Props) {
+  const { doc, update, layout } = props;
+  const unit = doc.unit;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const fontFileRef = useRef<HTMLInputElement>(null);
+  const projectFileRef = useRef<HTMLInputElement>(null);
+
+  const fmt = (mm: number) =>
+    formatLength(mm, unit, { fractional: doc.template.fractional, denom: doc.template.denom });
+
+  return (
+    <aside className="sidebar">
+      <header className="brand">
+        <div className="brand-mark" aria-hidden>
+          ⌬
+        </div>
+        <div>
+          <h1>CarveType</h1>
+          <p>Lettering templates for hand carving</p>
+        </div>
+      </header>
+
+      <div className="sidebar-scroll">
+        {/* ---------------------------------------------------------------- */}
+        <Section title="Workpiece" step={1}>
+          <Field>
+            <Segmented
+              value={doc.outline.source}
+              onChange={(v) => update.outline({ source: v })}
+              options={[
+                { value: 'shape', label: 'Stock shape' },
+                { value: 'photo', label: 'From a photo' },
+              ]}
+            />
+          </Field>
+
+          {doc.outline.source === 'shape' ? (
+            <>
+              <Field label="Profile">
+                <div className="shape-grid">
+                  {SHAPES.map((s) => (
+                    <button
+                      key={s.value}
+                      className={`shape-chip${doc.outline.shape === s.value ? ' active' : ''}`}
+                      onClick={() => update.outline({ shape: s.value })}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+              {doc.outline.shape === 'rounded' && (
+                <Field label="Corner radius">
+                  <LengthInput
+                    mm={doc.outline.cornerRadiusMm}
+                    unit={unit}
+                    onChange={(mm) => update.outline({ cornerRadiusMm: mm })}
+                    min={0}
+                    max={Math.min(doc.dims.widthMm, doc.dims.heightMm) / 2}
+                  />
+                </Field>
+              )}
+            </>
+          ) : (
+            <>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) props.onUpload(f);
+                  e.target.value = '';
+                }}
+              />
+              <Row>
+                <Button onClick={() => fileRef.current?.click()} variant="primary" full>
+                  {props.hasImage ? 'Replace photo' : 'Upload photo'}
+                </Button>
+                {props.hasImage && <Button onClick={props.onClearImage}>Remove</Button>}
+              </Row>
+
+              {props.hasImage && (
+                <>
+                  <Row>
+                    <Button onClick={props.onDetect} full>
+                      Detect workpiece
+                    </Button>
+                    <Button onClick={props.onResetSelection}>Clear</Button>
+                  </Row>
+                  <Field label="Tolerance" hint="How different a pixel may be and still be included">
+                    <Slider
+                      value={doc.selection.tolerance}
+                      min={1}
+                      max={80}
+                      onChange={(v) => update.selection({ tolerance: v })}
+                      format={(v) => `${v}%`}
+                    />
+                  </Field>
+                  <Field label="Grow / shrink edge">
+                    <Slider
+                      value={doc.selection.feather}
+                      min={-12}
+                      max={12}
+                      onChange={(v) => update.selection({ feather: v })}
+                      format={(v) => `${v > 0 ? '+' : ''}${v} px`}
+                    />
+                  </Field>
+                  <Field label="Outline smoothing">
+                    <Slider
+                      value={doc.selection.simplifyPx}
+                      min={0}
+                      max={8}
+                      step={0.2}
+                      onChange={(v) => update.selection({ simplifyPx: v })}
+                      format={(v) => v.toFixed(1)}
+                    />
+                  </Field>
+                  <Toggle
+                    checked={doc.selection.contiguous}
+                    onChange={(v) => update.selection({ contiguous: v })}
+                    label="Connected region only"
+                  />
+                  <Toggle
+                    checked={doc.selection.invert}
+                    onChange={(v) => update.selection({ invert: v })}
+                    label="Invert (click the background instead)"
+                  />
+                  <Toggle
+                    checked={doc.selection.fillHoles}
+                    onChange={(v) => update.selection({ fillHoles: v })}
+                    label="Fill holes from knots and grain"
+                  />
+                  <Toggle
+                    checked={doc.selection.largestOnly}
+                    onChange={(v) => update.selection({ largestOnly: v })}
+                    label="Discard stray specks"
+                  />
+                </>
+              )}
+              {!props.hasTrace && props.hasImage && (
+                <p className="hint warn">
+                  Click the workpiece on the image to trace it. Until then the stock shape is used.
+                </p>
+              )}
+            </>
+          )}
+        </Section>
+
+        {/* ---------------------------------------------------------------- */}
+        <Section title="Dimensions" step={2}>
+          <Field label="Working units">
+            <Segmented
+              value={unit}
+              onChange={(v: Unit) => update.set({ unit: v })}
+              options={[
+                { value: 'mm', label: 'mm' },
+                { value: 'cm', label: 'cm' },
+                { value: 'in', label: 'inches' },
+              ]}
+            />
+          </Field>
+          <Row>
+            <Field label="Width">
+              <LengthInput mm={doc.dims.widthMm} unit={unit} onChange={props.onWidth} min={5} />
+            </Field>
+            <Field label="Height">
+              <LengthInput
+                mm={doc.dims.heightMm}
+                unit={unit}
+                onChange={props.onHeight}
+                min={5}
+                disabled={doc.dims.lockAspect && props.hasTrace}
+              />
+            </Field>
+          </Row>
+          <Toggle
+            checked={doc.dims.lockAspect}
+            onChange={(v) => update.dims({ lockAspect: v })}
+            label={
+              props.hasTrace
+                ? 'Hold the traced shape’s proportions'
+                : 'Hold proportions (needs a traced outline)'
+            }
+          />
+          <Field label="Stock thickness" hint="Recorded on the template; also caps the cut depth">
+            <LengthInput
+              mm={doc.dims.thicknessMm}
+              unit={unit}
+              onChange={(mm) => update.dims({ thicknessMm: mm })}
+              min={1}
+            />
+          </Field>
+          {unit === 'in' && (
+            <Field label="Round fractions to">
+              <Segmented
+                value={String(doc.template.denom)}
+                onChange={(v) => update.template({ denom: Number(v) })}
+                options={[
+                  { value: '8', label: '⅛' },
+                  { value: '16', label: '¹⁄₁₆' },
+                  { value: '32', label: '¹⁄₃₂' },
+                  { value: '64', label: '¹⁄₆₄' },
+                ]}
+              />
+            </Field>
+          )}
+        </Section>
+
+        {/* ---------------------------------------------------------------- */}
+        <Section title="Lettering" step={3}>
+          <Field>
+            <textarea
+              className="text-input"
+              rows={4}
+              value={doc.typography.text}
+              spellCheck={false}
+              onChange={(e) => update.typography({ text: e.target.value })}
+              placeholder="Type your text — Enter starts a new line"
+            />
+          </Field>
+
+          <Field label="Style">
+            <FontPicker
+              value={doc.fontId}
+              onChange={(id) => update.set({ fontId: id })}
+              sampleText={doc.typography.text}
+              onError={props.onError}
+            />
+          </Field>
+
+          <input
+            ref={fontFileRef}
+            type="file"
+            accept=".ttf,.otf,.woff,font/ttf,font/otf"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) props.onCustomFont(f);
+              e.target.value = '';
+            }}
+          />
+          <Button onClick={() => fontFileRef.current?.click()} variant="ghost" full>
+            Use my own font file…
+          </Button>
+
+          <Field label="Letter case">
+            <Segmented
+              value={doc.typography.transform}
+              onChange={(v) => update.typography({ transform: v })}
+              options={[
+                { value: 'none', label: 'As typed' },
+                { value: 'upper', label: 'UPPER' },
+                { value: 'title', label: 'Title' },
+                { value: 'lower', label: 'lower' },
+              ]}
+            />
+          </Field>
+
+          <Field label="Alignment">
+            <Segmented
+              value={doc.typography.align}
+              onChange={(v) => update.typography({ align: v })}
+              options={[
+                { value: 'left', label: '⯇', title: 'Left' },
+                { value: 'center', label: '≡', title: 'Centred' },
+                { value: 'right', label: '⯈', title: 'Right' },
+                { value: 'justify', label: '☰', title: 'Justified' },
+              ]}
+            />
+          </Field>
+          <Field label="Vertical">
+            <Segmented
+              value={doc.typography.vAlign}
+              onChange={(v) => update.typography({ vAlign: v })}
+              options={[
+                { value: 'top', label: 'Top' },
+                { value: 'middle', label: 'Middle' },
+                { value: 'bottom', label: 'Bottom' },
+              ]}
+            />
+          </Field>
+
+          {doc.typography.align === 'justify' && (
+            <>
+              <Toggle
+                checked={doc.typography.justifyLastLine}
+                onChange={(v) => update.typography({ justifyLastLine: v })}
+                label="Justify the last line too"
+              />
+              <Toggle
+                checked={doc.typography.stretchSingleWords}
+                onChange={(v) => update.typography({ stretchSingleWords: v })}
+                label="Spread single words across the full width"
+              />
+            </>
+          )}
+
+          <Field label="Letter size">
+            <Segmented
+              value={doc.typography.sizeMode}
+              onChange={(v) => update.typography({ sizeMode: v })}
+              options={[
+                { value: 'fit', label: 'Fit to area' },
+                { value: 'capHeight', label: 'Set cap height' },
+              ]}
+            />
+          </Field>
+          {doc.typography.sizeMode === 'capHeight' && (
+            <Field label="Capital height">
+              <LengthInput
+                mm={doc.typography.capHeightMm}
+                unit={unit}
+                onChange={(mm) => update.typography({ capHeightMm: mm })}
+                min={1}
+              />
+            </Field>
+          )}
+
+          <Field label="Line spacing">
+            <Slider
+              value={doc.typography.lineHeight}
+              min={0.7}
+              max={2.4}
+              step={0.01}
+              onChange={(v) => update.typography({ lineHeight: v })}
+              format={(v) => `${v.toFixed(2)}×`}
+            />
+          </Field>
+          <Field label="Letter spacing">
+            <Slider
+              value={doc.typography.letterSpacing}
+              min={-0.05}
+              max={0.4}
+              step={0.005}
+              onChange={(v) => update.typography({ letterSpacing: v })}
+              format={(v) => `${(v * 1000).toFixed(0)}/1000 em`}
+            />
+          </Field>
+          <Field label="Word spacing">
+            <Slider
+              value={doc.typography.wordSpacing}
+              min={0.4}
+              max={3}
+              step={0.05}
+              onChange={(v) => update.typography({ wordSpacing: v })}
+              format={(v) => `${v.toFixed(2)}×`}
+            />
+          </Field>
+
+          {layout && (
+            <div className={`readout${layout.overflow ? ' bad' : ''}`}>
+              {layout.overflow ? (
+                <strong>{layout.overflowReason}</strong>
+              ) : (
+                <>
+                  <span>
+                    Capital height <strong>{fmt(layout.capHeightMm)}</strong>
+                  </span>
+                  <span>
+                    Line to line <strong>{fmt(layout.lineStepMm)}</strong>
+                  </span>
+                  <span>
+                    Block <strong>{fmt(layout.blockWidth)}</strong> ×{' '}
+                    <strong>{fmt(layout.blockHeight)}</strong>
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+        </Section>
+
+        {/* ---------------------------------------------------------------- */}
+        <Section title="Text area" step={4} defaultOpen={false}>
+          <Field
+            label="Placement"
+            hint="Auto finds the largest rectangle that fits inside the outline, once the margin is held back"
+          >
+            <Segmented
+              value={doc.textBox.mode}
+              onChange={(v: TextBoxMode) => update.textBox({ mode: v })}
+              options={[
+                { value: 'auto', label: 'Auto' },
+                { value: 'bbox', label: 'Full width' },
+              ]}
+            />
+          </Field>
+          <Field label="Margin from the edge">
+            <LengthInput
+              mm={doc.textBox.marginMm}
+              unit={unit}
+              onChange={(mm) => update.textBox({ marginMm: mm })}
+              min={0}
+            />
+          </Field>
+        </Section>
+
+        {/* ---------------------------------------------------------------- */}
+        <Section title="Carving" step={5} defaultOpen={false}>
+          <Field label="Cut">
+            <Segmented
+              value={doc.carve.mode}
+              onChange={(v) => update.carve({ mode: v })}
+              options={[
+                { value: 'incised', label: 'Incised' },
+                { value: 'raised', label: 'Raised' },
+              ]}
+            />
+          </Field>
+          <Field label="Tool profile">
+            <Segmented
+              value={doc.carve.profile}
+              onChange={(v) => update.carve({ profile: v })}
+              options={[
+                { value: 'v', label: 'V groove' },
+                { value: 'u', label: 'Round' },
+                { value: 'flat', label: 'Flat' },
+              ]}
+            />
+          </Field>
+          {doc.carve.profile === 'v' && (
+            <Field label="Included angle" hint="A narrower bit cuts deeper for the same stroke width">
+              <Slider
+                value={doc.carve.bitAngle}
+                min={20}
+                max={140}
+                step={5}
+                onChange={(v) => update.carve({ bitAngle: v })}
+                format={(v) => `${v}°`}
+              />
+            </Field>
+          )}
+          {doc.carve.profile !== 'v' && (
+            <Field label={doc.carve.profile === 'u' ? 'Nose radius' : 'Bevel width'}>
+              <LengthInput
+                mm={doc.carve.radiusMm}
+                unit={unit}
+                onChange={(mm) => update.carve({ radiusMm: mm })}
+                min={0.2}
+                max={50}
+              />
+            </Field>
+          )}
+          <Field label="Maximum depth">
+            <LengthInput
+              mm={doc.carve.maxDepthMm}
+              unit={unit}
+              onChange={(mm) => update.carve({ maxDepthMm: mm })}
+              min={0.2}
+              max={Math.max(1, doc.dims.thicknessMm * 0.8)}
+            />
+          </Field>
+        </Section>
+
+        {/* ---------------------------------------------------------------- */}
+        <Section title="Finish and light" step={6} defaultOpen={false}>
+          {props.hasImage && (
+            <Toggle
+              checked={doc.appearance.usePhoto}
+              onChange={(v) => update.appearance({ usePhoto: v })}
+              label="Carve into the photographed timber"
+            />
+          )}
+          {(!props.hasImage || !doc.appearance.usePhoto) && (
+            <>
+              <Row>
+                <Field label="Light grain">
+                  <ColourInput
+                    value={rgbToHex(doc.appearance.wood.light)}
+                    onChange={(v) => update.wood({ light: hexToRgb(v) })}
+                  />
+                </Field>
+                <Field label="Dark grain">
+                  <ColourInput
+                    value={rgbToHex(doc.appearance.wood.dark)}
+                    onChange={(v) => update.wood({ dark: hexToRgb(v) })}
+                  />
+                </Field>
+              </Row>
+              <Field label="Grain direction">
+                <Slider
+                  value={Math.round((doc.appearance.wood.angle * 180) / Math.PI)}
+                  min={0}
+                  max={180}
+                  onChange={(v) => update.wood({ angle: (v * Math.PI) / 180 })}
+                  format={(v) => `${v}°`}
+                />
+              </Field>
+              <Field label="Ring density">
+                <Slider
+                  value={doc.appearance.wood.ringDensity}
+                  min={1}
+                  max={30}
+                  onChange={(v) => update.wood({ ringDensity: v })}
+                  format={(v) => `${v} / 100 mm`}
+                />
+              </Field>
+            </>
+          )}
+
+          <Field label="Letter paint or stain">
+            <ColourInput
+              value={doc.appearance.letterColour}
+              onChange={(v) => update.appearance({ letterColour: v })}
+            />
+          </Field>
+          <Field label="Paint coverage" hint="0% leaves bare timber in the cut">
+            <Slider
+              value={Math.round(doc.appearance.letterOpacity * 100)}
+              min={0}
+              max={100}
+              onChange={(v) => update.appearance({ letterOpacity: v / 100 })}
+              format={(v) => `${v}%`}
+            />
+          </Field>
+
+          <Field label="Light direction" hint="Drag the pad, or drag straight on the workpiece">
+            <div className="light-controls">
+              <LightPad
+                azimuth={doc.light.azimuth}
+                elevation={doc.light.elevation}
+                onChange={(azimuth, elevation) => update.light({ azimuth, elevation })}
+              />
+              <div className="light-sliders">
+                <label>Height</label>
+                <Slider
+                  value={Math.round((doc.light.elevation * 180) / Math.PI)}
+                  min={2}
+                  max={89}
+                  onChange={(v) => update.light({ elevation: (v * Math.PI) / 180 })}
+                  format={(v) => `${v}°`}
+                />
+                <label>Strength</label>
+                <Slider
+                  value={doc.light.intensity}
+                  min={0.2}
+                  max={2}
+                  step={0.05}
+                  onChange={(v) => update.light({ intensity: v })}
+                  format={(v) => v.toFixed(2)}
+                />
+                <label>Fill light</label>
+                <Slider
+                  value={doc.light.ambient}
+                  min={0}
+                  max={0.8}
+                  step={0.01}
+                  onChange={(v) => update.light({ ambient: v })}
+                  format={(v) => v.toFixed(2)}
+                />
+                <label>Sheen</label>
+                <Slider
+                  value={doc.light.specular}
+                  min={0}
+                  max={0.8}
+                  step={0.01}
+                  onChange={(v) => update.light({ specular: v })}
+                  format={(v) => v.toFixed(2)}
+                />
+              </div>
+            </div>
+          </Field>
+          <Toggle checked={props.animate} onChange={props.onAnimate} label="Orbit the light" />
+          {props.animate && (
+            <Field label="Orbit speed">
+              <Slider
+                value={props.animateSpeed}
+                min={0.1}
+                max={2.5}
+                step={0.05}
+                onChange={props.onAnimateSpeed}
+                format={(v) => `${v.toFixed(2)} rad/s`}
+              />
+            </Field>
+          )}
+        </Section>
+
+        {/* ---------------------------------------------------------------- */}
+        <Section title="Template" step={7} defaultOpen={false}>
+          <Field label="Letters drawn as">
+            <Segmented
+              value={doc.template.letterStyle}
+              onChange={(v) => update.template({ letterStyle: v })}
+              options={[
+                { value: 'outline', label: 'Outline' },
+                { value: 'both', label: 'Tinted' },
+                { value: 'filled', label: 'Solid' },
+              ]}
+            />
+          </Field>
+          <Toggle
+            checked={doc.template.showRulers}
+            onChange={(v) => update.template({ showRulers: v })}
+            label="Rulers off both datum edges"
+          />
+          <Toggle
+            checked={doc.template.showDimensions}
+            onChange={(v) => update.template({ showDimensions: v })}
+            label="Overall dimensions"
+          />
+          <Toggle
+            checked={doc.template.showBaselines}
+            onChange={(v) => update.template({ showBaselines: v })}
+            label="Baselines and cap heights"
+          />
+          <Toggle
+            checked={doc.template.showTextBox}
+            onChange={(v) => update.template({ showTextBox: v })}
+            label="Text area"
+          />
+          <Toggle
+            checked={doc.template.showCentreLines}
+            onChange={(v) => update.template({ showCentreLines: v })}
+            label="Centre lines"
+          />
+          <Toggle
+            checked={doc.template.showGrid}
+            onChange={(v) => update.template({ showGrid: v })}
+            label="Squared grid"
+          />
+          <Toggle
+            checked={doc.template.showOutline}
+            onChange={(v) => update.template({ showOutline: v })}
+            label="Workpiece outline"
+          />
+          {unit === 'in' && (
+            <Toggle
+              checked={doc.template.fractional}
+              onChange={(v) => update.template({ fractional: v })}
+              label="Fractional inches"
+            />
+          )}
+        </Section>
+
+        {/* ---------------------------------------------------------------- */}
+        <Section title="Printing" step={8} defaultOpen={false}>
+          <Field label="Scale">
+            <Segmented
+              value={doc.print.scaleMode}
+              onChange={(v) => update.print({ scaleMode: v })}
+              options={[
+                { value: 'actual', label: 'Actual size' },
+                { value: 'fit', label: 'Fit one page' },
+              ]}
+            />
+          </Field>
+          <Field label="Paper">
+            <select
+              className="select"
+              value={doc.print.page}
+              onChange={(e) => update.print({ page: e.target.value as PageSizeId })}
+            >
+              {Object.entries(PAGE_SIZES).map(([id, p]) => (
+                <option key={id} value={id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Toggle
+            checked={doc.print.landscape}
+            onChange={(v) => update.print({ landscape: v })}
+            label="Landscape"
+          />
+          <Row>
+            <Field label="Printer margin">
+              <LengthInput
+                mm={doc.print.marginMm}
+                unit={unit}
+                onChange={(mm) => update.print({ marginMm: mm })}
+                min={0}
+                max={40}
+              />
+            </Field>
+            <Field label="Tile overlap">
+              <LengthInput
+                mm={doc.print.overlapMm}
+                unit={unit}
+                onChange={(mm) => update.print({ overlapMm: mm })}
+                min={0}
+                max={60}
+              />
+            </Field>
+          </Row>
+        </Section>
+
+        {/* ---------------------------------------------------------------- */}
+        <Section title="Project" step={9} defaultOpen={false}>
+          <Field label="Name">
+            <input
+              className="text-line"
+              value={doc.name}
+              onChange={(e) => update.set({ name: e.target.value })}
+            />
+          </Field>
+          <p className="save-state">
+            {props.saveState === 'saving'
+              ? 'Saving…'
+              : props.saveState === 'saved'
+                ? 'Saved in this browser'
+                : 'Changes save automatically'}
+          </p>
+
+          <Row>
+            <Button onClick={props.onNewProject} full>
+              New
+            </Button>
+            <Button onClick={props.onExportProject} full>
+              Export
+            </Button>
+          </Row>
+          <input
+            ref={projectFileRef}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) props.onImportProject(f);
+              e.target.value = '';
+            }}
+          />
+          <Button onClick={() => projectFileRef.current?.click()} full>
+            Import a project file…
+          </Button>
+
+          {props.projects.length > 0 && (
+            <div className="project-list">
+              {props.projects.map((p) => (
+                <div key={p.id} className={`project${p.id === props.currentId ? ' active' : ''}`}>
+                  <button className="project-open" onClick={() => props.onOpenProject(p.id)}>
+                    {p.thumbnail ? (
+                      <img src={p.thumbnail} alt="" />
+                    ) : (
+                      <span className="project-noimg" aria-hidden />
+                    )}
+                    <span>
+                      <strong>{p.name}</strong>
+                      <em>{new Date(p.updatedAt).toLocaleString()}</em>
+                    </span>
+                  </button>
+                  <button
+                    className="project-del"
+                    title="Delete"
+                    onClick={() => props.onDeleteProject(p.id)}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Section>
+
+        <footer className="side-foot">
+          <p>
+            Everything runs in this browser. No photo, font or measurement is uploaded anywhere.
+          </p>
+        </footer>
+      </div>
+    </aside>
+  );
+}
+
+function rgbToHex(rgb: [number, number, number]): string {
+  return `#${rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex.trim());
+  if (!m) return [180, 140, 96];
+  return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+}

@@ -1,0 +1,27 @@
+{
+  "name": "carvetype",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Client-side wood carving template generator: trace a workpiece from a photo, fit lettering to real dimensions, print a measured 1:1 template.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "verify": "esbuild scripts/verify-layout.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/carvetype-verify.mjs --log-level=warning && node node_modules/.cache/carvetype-verify.mjs"
+  },
+  "dependencies": {
+    "opentype.js": "1.3.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/opentype.js": "^1.3.8",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}
