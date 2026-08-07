@@ -1,4 +1,4 @@
-# CarveType
+# CarveOut
 
 A small web tool for laying out carved lettering on a real piece of wood, and
 printing a measured template you can mark out from by hand.
@@ -31,20 +31,20 @@ npm run build && npm run preview
 `dist/` is self-contained and uses relative paths, so it works from a subdirectory
 of any static host.
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Development server |
-| `npm run build` | Type-check and build to `dist/` |
-| `npm run verify` | Run the layout verification harness (see below) |
-| `npm run typecheck` | Types only |
-| `./scripts/fetch-fonts.sh` | Re-download the bundled lettering styles |
+| Command                    | What it does                                    |
+| -------------------------- | ----------------------------------------------- |
+| `npm run dev`              | Development server                              |
+| `npm run build`            | Type-check and build to `dist/`                 |
+| `npm run verify`           | Run the layout verification harness (see below) |
+| `npm run typecheck`        | Types only                                      |
+| `./scripts/fetch-fonts.sh` | Re-download the bundled lettering styles        |
 
 ---
 
 ## How you'd use it
 
 **1 · Workpiece.** Either pick a stock shape (rectangle, rounded, oval, plaque,
-shield) or upload a photo. With a photo, hit *Detect workpiece* — it samples a ring
+shield) or upload a photo. With a photo, hit _Detect workpiece_ — it samples a ring
 of pixels round the border, treats those as background and keeps everything else.
 If that doesn't nail it, click the board directly; shift-click adds a region,
 alt-click removes one. Tolerance, edge grow/shrink and outline smoothing are all
@@ -58,14 +58,14 @@ so nothing drifts. Imperial shows proper fractions, to whatever denominator you
 pick.
 
 **3 · Lettering.** Type your text, pick a style, choose alignment and justification.
-Letter size is either *fit to area* — the app finds the largest size that fits — or
-*set cap height*, when you want letters of a specific height and will live with the
+Letter size is either _fit to area_ — the app finds the largest size that fits — or
+_set cap height_, when you want letters of a specific height and will live with the
 consequences. Line spacing, letter spacing and word spacing are all adjustable, and
 the readout tells you the resulting capital height and line pitch in your units.
 
-**4 · Text area.** *Auto* finds the largest rectangle that fits inside the outline
+**4 · Text area.** _Auto_ finds the largest rectangle that fits inside the outline
 once your margin is held back from the edge, so lettering on a tapered or shaped
-board can't overhang it. *Full width* uses the bounding box instead, which gives you
+board can't overhang it. _Full width_ uses the bounding box instead, which gives you
 more room if you're happy to judge the edges yourself.
 
 **5 · Carving.** Incised or raised, V-groove / round / flat bottom, bit angle and
@@ -139,12 +139,12 @@ tooling changes; shading is a cheap per-pixel pass, so the light moves at frame 
 ### The magic wand is built for photographs, not flat colour
 
 Two things matter on a real photo. First, the colour metric splits into luma and
-chroma and weights luma *down*: a photo nearly always has a lighting gradient, so
+chroma and weights luma _down_: a photo nearly always has a lighting gradient, so
 brightness varies a lot within both the timber and the bench it's sitting on, and
 what actually separates them is colour — bare wood is chromatic, a bench or a sheet
 of paper is near-neutral. Second, multi-point detection keeps distinct reference
 colours and accepts a pixel matching any of them, rather than averaging them: the
-point of sampling all the way round a border is to capture a background that *isn't*
+point of sampling all the way round a border is to capture a background that _isn't_
 one flat colour, and the average of a bright edge and a dark corner is a mid-tone
 matching neither — quite possibly matching the workpiece instead.
 
@@ -191,7 +191,7 @@ harness; that maths is textbook, and two copies would only drift.
   in mm, if that matters.
 - **Auto text area is deliberately conservative.** On a tapered or curved board the
   largest guaranteed-safe rectangle can be noticeably smaller than the space looks.
-  Reduce the margin, or switch to *Full width*, if you'd rather judge the edges by eye.
+  Reduce the margin, or switch to _Full width_, if you'd rather judge the edges by eye.
 
 ---
 

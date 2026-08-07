@@ -1,11 +1,15 @@
-import { useRef } from 'react';
-import type { CarveParams, LightParams, WoodOptions } from '../lib/carveSurface';
-import type { BoardShape } from '../lib/geometry';
-import { PAGE_SIZES, type PageSizeId, type PrintSettings } from '../lib/print';
-import type { TemplateSettings } from '../lib/template';
-import type { Layout, TypographyOptions } from '../lib/textLayout';
-import type { TextBoxMode } from '../lib/textArea';
-import { formatLength, type Unit } from '../lib/units';
+import { useRef } from "react";
+import type {
+  CarveParams,
+  LightParams,
+  WoodOptions,
+} from "../lib/carveSurface";
+import type { BoardShape } from "../lib/geometry";
+import { PAGE_SIZES, type PageSizeId, type PrintSettings } from "../lib/print";
+import type { TemplateSettings } from "../lib/template";
+import type { Layout, TypographyOptions } from "../lib/textLayout";
+import type { TextBoxMode } from "../lib/textArea";
+import { formatLength, type Unit } from "../lib/units";
 import type {
   Appearance,
   Dimensions,
@@ -14,8 +18,8 @@ import type {
   ProjectMeta,
   SelectionSettings,
   TextBoxSettings,
-} from '../types';
-import FontPicker from './FontPicker';
+} from "../types";
+import FontPicker from "./FontPicker";
 import {
   Button,
   ColourInput,
@@ -27,7 +31,7 @@ import {
   Segmented,
   Slider,
   Toggle,
-} from './ui';
+} from "./ui";
 
 export interface Updaters {
   set: (partial: Partial<Doc>) => void;
@@ -68,16 +72,16 @@ interface Props {
   onNewProject: () => void;
   onExportProject: () => void;
   onImportProject: (file: File) => void;
-  saveState: 'idle' | 'saving' | 'saved';
+  saveState: "idle" | "saving" | "saved";
   onError: (m: string) => void;
 }
 
 const SHAPES: Array<{ value: BoardShape; label: string }> = [
-  { value: 'rect', label: 'Rectangle' },
-  { value: 'rounded', label: 'Rounded' },
-  { value: 'ellipse', label: 'Oval' },
-  { value: 'plaque', label: 'Plaque' },
-  { value: 'shield', label: 'Shield' },
+  { value: "rect", label: "Rectangle" },
+  { value: "rounded", label: "Rounded" },
+  { value: "ellipse", label: "Oval" },
+  { value: "plaque", label: "Plaque" },
+  { value: "shield", label: "Shield" },
 ];
 
 export default function Sidebar(props: Props) {
@@ -88,7 +92,10 @@ export default function Sidebar(props: Props) {
   const projectFileRef = useRef<HTMLInputElement>(null);
 
   const fmt = (mm: number) =>
-    formatLength(mm, unit, { fractional: doc.template.fractional, denom: doc.template.denom });
+    formatLength(mm, unit, {
+      fractional: doc.template.fractional,
+      denom: doc.template.denom,
+    });
 
   return (
     <aside className="sidebar">
@@ -97,7 +104,7 @@ export default function Sidebar(props: Props) {
           ⌬
         </div>
         <div>
-          <h1>CarveType</h1>
+          <h1>CarveOut</h1>
           <p>Lettering templates for hand carving</p>
         </div>
       </header>
@@ -110,20 +117,20 @@ export default function Sidebar(props: Props) {
               value={doc.outline.source}
               onChange={(v) => update.outline({ source: v })}
               options={[
-                { value: 'shape', label: 'Stock shape' },
-                { value: 'photo', label: 'From a photo' },
+                { value: "shape", label: "Stock shape" },
+                { value: "photo", label: "From a photo" },
               ]}
             />
           </Field>
 
-          {doc.outline.source === 'shape' ? (
+          {doc.outline.source === "shape" ? (
             <>
               <Field label="Profile">
                 <div className="shape-grid">
                   {SHAPES.map((s) => (
                     <button
                       key={s.value}
-                      className={`shape-chip${doc.outline.shape === s.value ? ' active' : ''}`}
+                      className={`shape-chip${doc.outline.shape === s.value ? " active" : ""}`}
                       onClick={() => update.outline({ shape: s.value })}
                     >
                       {s.label}
@@ -131,7 +138,7 @@ export default function Sidebar(props: Props) {
                   ))}
                 </div>
               </Field>
-              {doc.outline.shape === 'rounded' && (
+              {doc.outline.shape === "rounded" && (
                 <Field label="Corner radius">
                   <LengthInput
                     mm={doc.outline.cornerRadiusMm}
@@ -153,14 +160,20 @@ export default function Sidebar(props: Props) {
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) props.onUpload(f);
-                  e.target.value = '';
+                  e.target.value = "";
                 }}
               />
               <Row>
-                <Button onClick={() => fileRef.current?.click()} variant="primary" full>
-                  {props.hasImage ? 'Replace photo' : 'Upload photo'}
+                <Button
+                  onClick={() => fileRef.current?.click()}
+                  variant="primary"
+                  full
+                >
+                  {props.hasImage ? "Replace photo" : "Upload photo"}
                 </Button>
-                {props.hasImage && <Button onClick={props.onClearImage}>Remove</Button>}
+                {props.hasImage && (
+                  <Button onClick={props.onClearImage}>Remove</Button>
+                )}
               </Row>
 
               {props.hasImage && (
@@ -171,7 +184,10 @@ export default function Sidebar(props: Props) {
                     </Button>
                     <Button onClick={props.onResetSelection}>Clear</Button>
                   </Row>
-                  <Field label="Tolerance" hint="How different a pixel may be and still be included">
+                  <Field
+                    label="Tolerance"
+                    hint="How different a pixel may be and still be included"
+                  >
                     <Slider
                       value={doc.selection.tolerance}
                       min={1}
@@ -186,7 +202,7 @@ export default function Sidebar(props: Props) {
                       min={-12}
                       max={12}
                       onChange={(v) => update.selection({ feather: v })}
-                      format={(v) => `${v > 0 ? '+' : ''}${v} px`}
+                      format={(v) => `${v > 0 ? "+" : ""}${v} px`}
                     />
                   </Field>
                   <Field label="Outline smoothing">
@@ -223,7 +239,8 @@ export default function Sidebar(props: Props) {
               )}
               {!props.hasTrace && props.hasImage && (
                 <p className="hint warn">
-                  Click the workpiece on the image to trace it. Until then the stock shape is used.
+                  Click the workpiece on the image to trace it. Until then the
+                  stock shape is used.
                 </p>
               )}
             </>
@@ -237,15 +254,20 @@ export default function Sidebar(props: Props) {
               value={unit}
               onChange={(v: Unit) => update.set({ unit: v })}
               options={[
-                { value: 'mm', label: 'mm' },
-                { value: 'cm', label: 'cm' },
-                { value: 'in', label: 'inches' },
+                { value: "mm", label: "mm" },
+                { value: "cm", label: "cm" },
+                { value: "in", label: "inches" },
               ]}
             />
           </Field>
           <Row>
             <Field label="Width">
-              <LengthInput mm={doc.dims.widthMm} unit={unit} onChange={props.onWidth} min={5} />
+              <LengthInput
+                mm={doc.dims.widthMm}
+                unit={unit}
+                onChange={props.onWidth}
+                min={5}
+              />
             </Field>
             <Field label="Height">
               <LengthInput
@@ -262,11 +284,14 @@ export default function Sidebar(props: Props) {
             onChange={(v) => update.dims({ lockAspect: v })}
             label={
               props.hasTrace
-                ? 'Hold the traced shape’s proportions'
-                : 'Hold proportions (needs a traced outline)'
+                ? "Hold the traced shape’s proportions"
+                : "Hold proportions (needs a traced outline)"
             }
           />
-          <Field label="Stock thickness" hint="Recorded on the template; also caps the cut depth">
+          <Field
+            label="Stock thickness"
+            hint="Recorded on the template; also caps the cut depth"
+          >
             <LengthInput
               mm={doc.dims.thicknessMm}
               unit={unit}
@@ -274,16 +299,16 @@ export default function Sidebar(props: Props) {
               min={1}
             />
           </Field>
-          {unit === 'in' && (
+          {unit === "in" && (
             <Field label="Round fractions to">
               <Segmented
                 value={String(doc.template.denom)}
                 onChange={(v) => update.template({ denom: Number(v) })}
                 options={[
-                  { value: '8', label: '⅛' },
-                  { value: '16', label: '¹⁄₁₆' },
-                  { value: '32', label: '¹⁄₃₂' },
-                  { value: '64', label: '¹⁄₆₄' },
+                  { value: "8", label: "⅛" },
+                  { value: "16", label: "¹⁄₁₆" },
+                  { value: "32", label: "¹⁄₃₂" },
+                  { value: "64", label: "¹⁄₆₄" },
                 ]}
               />
             </Field>
@@ -320,10 +345,14 @@ export default function Sidebar(props: Props) {
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) props.onCustomFont(f);
-              e.target.value = '';
+              e.target.value = "";
             }}
           />
-          <Button onClick={() => fontFileRef.current?.click()} variant="ghost" full>
+          <Button
+            onClick={() => fontFileRef.current?.click()}
+            variant="ghost"
+            full
+          >
             Use my own font file…
           </Button>
 
@@ -332,10 +361,10 @@ export default function Sidebar(props: Props) {
               value={doc.typography.transform}
               onChange={(v) => update.typography({ transform: v })}
               options={[
-                { value: 'none', label: 'As typed' },
-                { value: 'upper', label: 'UPPER' },
-                { value: 'title', label: 'Title' },
-                { value: 'lower', label: 'lower' },
+                { value: "none", label: "As typed" },
+                { value: "upper", label: "UPPER" },
+                { value: "title", label: "Title" },
+                { value: "lower", label: "lower" },
               ]}
             />
           </Field>
@@ -345,10 +374,10 @@ export default function Sidebar(props: Props) {
               value={doc.typography.align}
               onChange={(v) => update.typography({ align: v })}
               options={[
-                { value: 'left', label: '⯇', title: 'Left' },
-                { value: 'center', label: '≡', title: 'Centred' },
-                { value: 'right', label: '⯈', title: 'Right' },
-                { value: 'justify', label: '☰', title: 'Justified' },
+                { value: "left", label: "⯇", title: "Left" },
+                { value: "center", label: "≡", title: "Centred" },
+                { value: "right", label: "⯈", title: "Right" },
+                { value: "justify", label: "☰", title: "Justified" },
               ]}
             />
           </Field>
@@ -357,14 +386,14 @@ export default function Sidebar(props: Props) {
               value={doc.typography.vAlign}
               onChange={(v) => update.typography({ vAlign: v })}
               options={[
-                { value: 'top', label: 'Top' },
-                { value: 'middle', label: 'Middle' },
-                { value: 'bottom', label: 'Bottom' },
+                { value: "top", label: "Top" },
+                { value: "middle", label: "Middle" },
+                { value: "bottom", label: "Bottom" },
               ]}
             />
           </Field>
 
-          {doc.typography.align === 'justify' && (
+          {doc.typography.align === "justify" && (
             <>
               <Toggle
                 checked={doc.typography.justifyLastLine}
@@ -384,12 +413,12 @@ export default function Sidebar(props: Props) {
               value={doc.typography.sizeMode}
               onChange={(v) => update.typography({ sizeMode: v })}
               options={[
-                { value: 'fit', label: 'Fit to area' },
-                { value: 'capHeight', label: 'Set cap height' },
+                { value: "fit", label: "Fit to area" },
+                { value: "capHeight", label: "Set cap height" },
               ]}
             />
           </Field>
-          {doc.typography.sizeMode === 'capHeight' && (
+          {doc.typography.sizeMode === "capHeight" && (
             <Field label="Capital height">
               <LengthInput
                 mm={doc.typography.capHeightMm}
@@ -432,7 +461,7 @@ export default function Sidebar(props: Props) {
           </Field>
 
           {layout && (
-            <div className={`readout${layout.overflow ? ' bad' : ''}`}>
+            <div className={`readout${layout.overflow ? " bad" : ""}`}>
               {layout.overflow ? (
                 <strong>{layout.overflowReason}</strong>
               ) : (
@@ -444,7 +473,7 @@ export default function Sidebar(props: Props) {
                     Line to line <strong>{fmt(layout.lineStepMm)}</strong>
                   </span>
                   <span>
-                    Block <strong>{fmt(layout.blockWidth)}</strong> ×{' '}
+                    Block <strong>{fmt(layout.blockWidth)}</strong> ×{" "}
                     <strong>{fmt(layout.blockHeight)}</strong>
                   </span>
                 </>
@@ -463,8 +492,8 @@ export default function Sidebar(props: Props) {
               value={doc.textBox.mode}
               onChange={(v: TextBoxMode) => update.textBox({ mode: v })}
               options={[
-                { value: 'auto', label: 'Auto' },
-                { value: 'bbox', label: 'Full width' },
+                { value: "auto", label: "Auto" },
+                { value: "bbox", label: "Full width" },
               ]}
             />
           </Field>
@@ -485,8 +514,8 @@ export default function Sidebar(props: Props) {
               value={doc.carve.mode}
               onChange={(v) => update.carve({ mode: v })}
               options={[
-                { value: 'incised', label: 'Incised' },
-                { value: 'raised', label: 'Raised' },
+                { value: "incised", label: "Incised" },
+                { value: "raised", label: "Raised" },
               ]}
             />
           </Field>
@@ -495,14 +524,17 @@ export default function Sidebar(props: Props) {
               value={doc.carve.profile}
               onChange={(v) => update.carve({ profile: v })}
               options={[
-                { value: 'v', label: 'V groove' },
-                { value: 'u', label: 'Round' },
-                { value: 'flat', label: 'Flat' },
+                { value: "v", label: "V groove" },
+                { value: "u", label: "Round" },
+                { value: "flat", label: "Flat" },
               ]}
             />
           </Field>
-          {doc.carve.profile === 'v' && (
-            <Field label="Included angle" hint="A narrower bit cuts deeper for the same stroke width">
+          {doc.carve.profile === "v" && (
+            <Field
+              label="Included angle"
+              hint="A narrower bit cuts deeper for the same stroke width"
+            >
               <Slider
                 value={doc.carve.bitAngle}
                 min={20}
@@ -513,8 +545,10 @@ export default function Sidebar(props: Props) {
               />
             </Field>
           )}
-          {doc.carve.profile !== 'v' && (
-            <Field label={doc.carve.profile === 'u' ? 'Nose radius' : 'Bevel width'}>
+          {doc.carve.profile !== "v" && (
+            <Field
+              label={doc.carve.profile === "u" ? "Nose radius" : "Bevel width"}
+            >
               <LengthInput
                 mm={doc.carve.radiusMm}
                 unit={unit}
@@ -562,7 +596,9 @@ export default function Sidebar(props: Props) {
               </Row>
               <Field label="Grain direction">
                 <Slider
-                  value={Math.round((doc.appearance.wood.angle * 180) / Math.PI)}
+                  value={Math.round(
+                    (doc.appearance.wood.angle * 180) / Math.PI,
+                  )}
                   min={0}
                   max={180}
                   onChange={(v) => update.wood({ angle: (v * Math.PI) / 180 })}
@@ -597,12 +633,17 @@ export default function Sidebar(props: Props) {
             />
           </Field>
 
-          <Field label="Light direction" hint="Drag the pad, or drag straight on the workpiece">
+          <Field
+            label="Light direction"
+            hint="Drag the pad, or drag straight on the workpiece"
+          >
             <div className="light-controls">
               <LightPad
                 azimuth={doc.light.azimuth}
                 elevation={doc.light.elevation}
-                onChange={(azimuth, elevation) => update.light({ azimuth, elevation })}
+                onChange={(azimuth, elevation) =>
+                  update.light({ azimuth, elevation })
+                }
               />
               <div className="light-sliders">
                 <label>Height</label>
@@ -610,7 +651,9 @@ export default function Sidebar(props: Props) {
                   value={Math.round((doc.light.elevation * 180) / Math.PI)}
                   min={2}
                   max={89}
-                  onChange={(v) => update.light({ elevation: (v * Math.PI) / 180 })}
+                  onChange={(v) =>
+                    update.light({ elevation: (v * Math.PI) / 180 })
+                  }
                   format={(v) => `${v}°`}
                 />
                 <label>Strength</label>
@@ -643,7 +686,11 @@ export default function Sidebar(props: Props) {
               </div>
             </div>
           </Field>
-          <Toggle checked={props.animate} onChange={props.onAnimate} label="Orbit the light" />
+          <Toggle
+            checked={props.animate}
+            onChange={props.onAnimate}
+            label="Orbit the light"
+          />
           {props.animate && (
             <Field label="Orbit speed">
               <Slider
@@ -665,9 +712,9 @@ export default function Sidebar(props: Props) {
               value={doc.template.letterStyle}
               onChange={(v) => update.template({ letterStyle: v })}
               options={[
-                { value: 'outline', label: 'Outline' },
-                { value: 'both', label: 'Tinted' },
-                { value: 'filled', label: 'Solid' },
+                { value: "outline", label: "Outline" },
+                { value: "both", label: "Tinted" },
+                { value: "filled", label: "Solid" },
               ]}
             />
           </Field>
@@ -706,7 +753,7 @@ export default function Sidebar(props: Props) {
             onChange={(v) => update.template({ showOutline: v })}
             label="Workpiece outline"
           />
-          {unit === 'in' && (
+          {unit === "in" && (
             <Toggle
               checked={doc.template.fractional}
               onChange={(v) => update.template({ fractional: v })}
@@ -722,8 +769,8 @@ export default function Sidebar(props: Props) {
               value={doc.print.scaleMode}
               onChange={(v) => update.print({ scaleMode: v })}
               options={[
-                { value: 'actual', label: 'Actual size' },
-                { value: 'fit', label: 'Fit one page' },
+                { value: "actual", label: "Actual size" },
+                { value: "fit", label: "Fit one page" },
               ]}
             />
           </Field>
@@ -731,7 +778,9 @@ export default function Sidebar(props: Props) {
             <select
               className="select"
               value={doc.print.page}
-              onChange={(e) => update.print({ page: e.target.value as PageSizeId })}
+              onChange={(e) =>
+                update.print({ page: e.target.value as PageSizeId })
+              }
             >
               {Object.entries(PAGE_SIZES).map(([id, p]) => (
                 <option key={id} value={id}>
@@ -777,11 +826,11 @@ export default function Sidebar(props: Props) {
             />
           </Field>
           <p className="save-state">
-            {props.saveState === 'saving'
-              ? 'Saving…'
-              : props.saveState === 'saved'
-                ? 'Saved in this browser'
-                : 'Changes save automatically'}
+            {props.saveState === "saving"
+              ? "Saving…"
+              : props.saveState === "saved"
+                ? "Saved in this browser"
+                : "Changes save automatically"}
           </p>
 
           <Row>
@@ -800,7 +849,7 @@ export default function Sidebar(props: Props) {
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) props.onImportProject(f);
-              e.target.value = '';
+              e.target.value = "";
             }}
           />
           <Button onClick={() => projectFileRef.current?.click()} full>
@@ -810,8 +859,14 @@ export default function Sidebar(props: Props) {
           {props.projects.length > 0 && (
             <div className="project-list">
               {props.projects.map((p) => (
-                <div key={p.id} className={`project${p.id === props.currentId ? ' active' : ''}`}>
-                  <button className="project-open" onClick={() => props.onOpenProject(p.id)}>
+                <div
+                  key={p.id}
+                  className={`project${p.id === props.currentId ? " active" : ""}`}
+                >
+                  <button
+                    className="project-open"
+                    onClick={() => props.onOpenProject(p.id)}
+                  >
                     {p.thumbnail ? (
                       <img src={p.thumbnail} alt="" />
                     ) : (
@@ -837,7 +892,8 @@ export default function Sidebar(props: Props) {
 
         <footer className="side-foot">
           <p>
-            Everything runs in this browser. No photo, font or measurement is uploaded anywhere.
+            Everything runs in this browser. No photo, font or measurement is
+            uploaded anywhere.
           </p>
         </footer>
       </div>
@@ -846,7 +902,13 @@ export default function Sidebar(props: Props) {
 }
 
 function rgbToHex(rgb: [number, number, number]): string {
-  return `#${rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, '0')).join('')}`;
+  return `#${rgb
+    .map((c) =>
+      Math.max(0, Math.min(255, Math.round(c)))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
 }
 
 function hexToRgb(hex: string): [number, number, number] {

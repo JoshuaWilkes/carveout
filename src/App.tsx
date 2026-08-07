@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Font } from 'opentype.js';
-import PreviewStage from './components/PreviewStage';
-import SelectStage, { type Seed } from './components/SelectStage';
-import Sidebar, { type Updaters } from './components/Sidebar';
-import TemplateStage from './components/TemplateStage';
-import { migrateDoc, newDoc } from './defaults';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Font } from "opentype.js";
+import PreviewStage from "./components/PreviewStage";
+import SelectStage, { type Seed } from "./components/SelectStage";
+import Sidebar, { type Updaters } from "./components/Sidebar";
+import TemplateStage from "./components/TemplateStage";
+import { migrateDoc, newDoc } from "./defaults";
 import {
   CUSTOM_FONT_ID,
   clearCustomFont,
@@ -13,9 +13,9 @@ import {
   getLoadedFont,
   installCustomFont,
   loadFont,
-} from './lib/fonts';
-import { bbox, fitPolyToRect, makeShape, type Poly } from './lib/geometry';
-import { loadImageData, normaliseUpload, type LoadedImage } from './lib/image';
+} from "./lib/fonts";
+import { bbox, fitPolyToRect, makeShape, type Poly } from "./lib/geometry";
+import { loadImageData, normaliseUpload, type LoadedImage } from "./lib/image";
 import {
   arrayBufferToBase64,
   base64ToArrayBuffer,
@@ -30,24 +30,26 @@ import {
   saveProject,
   slugify,
   toProjectFile,
-} from './lib/storage';
-import { buildTemplate } from './lib/template';
-import { computeTextBox } from './lib/textArea';
-import { layoutText, layoutToPath } from './lib/textLayout';
-import type { Doc, ProjectMeta } from './types';
+} from "./lib/storage";
+import { buildTemplate } from "./lib/template";
+import { computeTextBox } from "./lib/textArea";
+import { layoutText, layoutToPath } from "./lib/textLayout";
+import type { Doc, ProjectMeta } from "./types";
 
-type Tab = 'select' | 'design' | 'template';
+type Tab = "select" | "design" | "template";
 
 export default function App() {
   const [doc, setDoc] = useState<Doc>(() => newDoc());
   const [projectId, setProjectId] = useState<string>(() => newId());
-  const [tab, setTab] = useState<Tab>('design');
+  const [tab, setTab] = useState<Tab>("design");
   const [image, setImage] = useState<LoadedImage | null>(null);
   const [font, setFont] = useState<Font | null>(null);
   const [seeds, setSeeds] = useState<Seed[]>([]);
   const [detectToken, setDetectToken] = useState(0);
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">(
+    "idle",
+  );
   const [error, setError] = useState<string | null>(null);
   const [animate, setAnimate] = useState(false);
   const [animateSpeed, setAnimateSpeed] = useState(0.7);
@@ -58,20 +60,26 @@ export default function App() {
   const update: Updaters = useMemo(
     () => ({
       set: (p) => setDoc((d) => ({ ...d, ...p })),
-      typography: (p) => setDoc((d) => ({ ...d, typography: { ...d.typography, ...p } })),
-      selection: (p) => setDoc((d) => ({ ...d, selection: { ...d.selection, ...p } })),
+      typography: (p) =>
+        setDoc((d) => ({ ...d, typography: { ...d.typography, ...p } })),
+      selection: (p) =>
+        setDoc((d) => ({ ...d, selection: { ...d.selection, ...p } })),
       dims: (p) => setDoc((d) => ({ ...d, dims: { ...d.dims, ...p } })),
-      outline: (p) => setDoc((d) => ({ ...d, outline: { ...d.outline, ...p } })),
-      textBox: (p) => setDoc((d) => ({ ...d, textBox: { ...d.textBox, ...p } })),
+      outline: (p) =>
+        setDoc((d) => ({ ...d, outline: { ...d.outline, ...p } })),
+      textBox: (p) =>
+        setDoc((d) => ({ ...d, textBox: { ...d.textBox, ...p } })),
       carve: (p) => setDoc((d) => ({ ...d, carve: { ...d.carve, ...p } })),
       light: (p) => setDoc((d) => ({ ...d, light: { ...d.light, ...p } })),
-      appearance: (p) => setDoc((d) => ({ ...d, appearance: { ...d.appearance, ...p } })),
+      appearance: (p) =>
+        setDoc((d) => ({ ...d, appearance: { ...d.appearance, ...p } })),
       wood: (p) =>
         setDoc((d) => ({
           ...d,
           appearance: { ...d.appearance, wood: { ...d.appearance.wood, ...p } },
         })),
-      template: (p) => setDoc((d) => ({ ...d, template: { ...d.template, ...p } })),
+      template: (p) =>
+        setDoc((d) => ({ ...d, template: { ...d.template, ...p } })),
       print: (p) => setDoc((d) => ({ ...d, print: { ...d.print, ...p } })),
     }),
     [],
@@ -110,7 +118,9 @@ export default function App() {
       .then((loaded) => {
         if (!cancelled) setImage(loaded);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : String(err)),
+      );
     return () => {
       cancelled = true;
     };
@@ -128,28 +138,36 @@ export default function App() {
       // The embedded font travels with the document; reinstall it after a reload.
       if (doc.customFont) {
         try {
-          installCustomFont(doc.customFont.name, base64ToArrayBuffer(doc.customFont.data));
+          installCustomFont(
+            doc.customFont.name,
+            base64ToArrayBuffer(doc.customFont.data),
+          );
           setFont(getLoadedFont(CUSTOM_FONT_ID) ?? null);
           return;
         } catch {
-          setError('The embedded font could not be read; falling back to Cinzel.');
+          setError(
+            "The embedded font could not be read; falling back to Cinzel.",
+          );
         }
       }
-      update.set({ fontId: 'cinzel' });
+      update.set({ fontId: "cinzel" });
       return;
     }
     loadFont(doc.fontId)
       .then((f) => {
         if (!cancelled) setFont(f);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : String(err)),
+      );
     return () => {
       cancelled = true;
     };
   }, [doc.fontId, doc.customFont, update]);
 
   /* --- derived geometry ------------------------------------------------------ */
-  const hasTrace = doc.outline.source === 'photo' && doc.outline.tracedPoly.length > 2;
+  const hasTrace =
+    doc.outline.source === "photo" && doc.outline.tracedPoly.length > 2;
 
   const tracedAspect = useMemo(() => {
     if (!hasTrace) return null;
@@ -160,9 +178,19 @@ export default function App() {
   const boardPoly: Poly = useMemo(() => {
     const { widthMm, heightMm } = doc.dims;
     if (hasTrace) {
-      return fitPolyToRect(doc.outline.tracedPoly, { x: 0, y: 0, w: widthMm, h: heightMm });
+      return fitPolyToRect(doc.outline.tracedPoly, {
+        x: 0,
+        y: 0,
+        w: widthMm,
+        h: heightMm,
+      });
     }
-    return makeShape(doc.outline.shape, widthMm, heightMm, doc.outline.cornerRadiusMm);
+    return makeShape(
+      doc.outline.shape,
+      widthMm,
+      heightMm,
+      doc.outline.cornerRadiusMm,
+    );
   }, [hasTrace, doc.outline, doc.dims]);
 
   const textBoxResult = useMemo(
@@ -183,7 +211,7 @@ export default function App() {
   );
 
   const glyphPath = useMemo(
-    () => (font && layout ? layoutToPath(font, layout) : ''),
+    () => (font && layout ? layoutToPath(font, layout) : ""),
     [font, layout],
   );
 
@@ -203,7 +231,17 @@ export default function App() {
         title: doc.name,
         fontName,
       }),
-    [boardPoly, doc.dims, layout, glyphPath, textBox, doc.unit, doc.template, doc.name, fontName],
+    [
+      boardPoly,
+      doc.dims,
+      layout,
+      glyphPath,
+      textBox,
+      doc.unit,
+      doc.template,
+      doc.name,
+      fontName,
+    ],
   );
 
   /* --- dimensions with the aspect lock --------------------------------------- */
@@ -211,7 +249,10 @@ export default function App() {
     (mm: number) => {
       setDoc((d) => {
         if (d.dims.lockAspect && tracedAspect) {
-          return { ...d, dims: { ...d.dims, widthMm: mm, heightMm: mm / tracedAspect } };
+          return {
+            ...d,
+            dims: { ...d.dims, widthMm: mm, heightMm: mm / tracedAspect },
+          };
         }
         return { ...d, dims: { ...d.dims, widthMm: mm } };
       });
@@ -223,7 +264,10 @@ export default function App() {
     (mm: number) => {
       setDoc((d) => {
         if (d.dims.lockAspect && tracedAspect) {
-          return { ...d, dims: { ...d.dims, heightMm: mm, widthMm: mm * tracedAspect } };
+          return {
+            ...d,
+            dims: { ...d.dims, heightMm: mm, widthMm: mm * tracedAspect },
+          };
         }
         return { ...d, dims: { ...d.dims, heightMm: mm } };
       });
@@ -242,7 +286,11 @@ export default function App() {
       const dims = d.dims.lockAspect
         ? { ...d.dims, heightMm: d.dims.widthMm / aspect }
         : d.dims;
-      return { ...d, outline: { ...d.outline, source: 'photo', tracedPoly: poly }, dims };
+      return {
+        ...d,
+        outline: { ...d.outline, source: "photo", tracedPoly: poly },
+        dims,
+      };
     });
   }, []);
 
@@ -253,9 +301,9 @@ export default function App() {
       setDoc((d) => ({
         ...d,
         image: { dataUrl, width, height, name: file.name },
-        outline: { ...d.outline, source: 'photo', tracedPoly: [] },
+        outline: { ...d.outline, source: "photo", tracedPoly: [] },
       }));
-      setTab('select');
+      setTab("select");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -266,7 +314,7 @@ export default function App() {
     setDoc((d) => ({
       ...d,
       image: null,
-      outline: { ...d.outline, source: 'shape', tracedPoly: [] },
+      outline: { ...d.outline, source: "shape", tracedPoly: [] },
     }));
   };
 
@@ -277,10 +325,15 @@ export default function App() {
       setDoc((d) => ({
         ...d,
         fontId: CUSTOM_FONT_ID,
-        customFont: { name: file.name.replace(/\.[^.]+$/, ''), data: arrayBufferToBase64(buffer) },
+        customFont: {
+          name: file.name.replace(/\.[^.]+$/, ""),
+          data: arrayBufferToBase64(buffer),
+        },
       }));
     } catch {
-      setError('That font file could not be read. TTF, OTF and WOFF are supported (not WOFF2).');
+      setError(
+        "That font file could not be read. TTF, OTF and WOFF are supported (not WOFF2).",
+      );
     }
   };
 
@@ -290,14 +343,14 @@ export default function App() {
     if (!src || !src.width) return undefined;
     const w = 200;
     const h = Math.max(1, Math.round((src.height / src.width) * w));
-    const c = document.createElement('canvas');
+    const c = document.createElement("canvas");
     c.width = w;
     c.height = h;
-    const ctx = c.getContext('2d');
+    const ctx = c.getContext("2d");
     if (!ctx) return undefined;
     ctx.drawImage(src, 0, 0, w, h);
     try {
-      return c.toDataURL('image/jpeg', 0.7);
+      return c.toDataURL("image/jpeg", 0.7);
     } catch {
       return undefined;
     }
@@ -305,7 +358,7 @@ export default function App() {
 
   useEffect(() => {
     if (!booted) return;
-    setSaveState('saving');
+    setSaveState("saving");
     const id = window.setTimeout(async () => {
       try {
         const now = Date.now();
@@ -319,9 +372,9 @@ export default function App() {
           doc,
         });
         setProjects(await listProjects());
-        setSaveState('saved');
+        setSaveState("saved");
       } catch (err) {
-        setSaveState('idle');
+        setSaveState("idle");
         setError(err instanceof Error ? err.message : String(err));
       }
     }, 900);
@@ -361,12 +414,18 @@ export default function App() {
     const custom = customFontData();
     const payload: Doc =
       doc.fontId === CUSTOM_FONT_ID && custom
-        ? { ...doc, customFont: { name: custom.name, data: arrayBufferToBase64(custom.data) } }
+        ? {
+            ...doc,
+            customFont: {
+              name: custom.name,
+              data: arrayBufferToBase64(custom.data),
+            },
+          }
         : doc;
     downloadText(
-      `${slugify(doc.name)}.carvetype.json`,
+      `${slugify(doc.name)}.carveout.json`,
       JSON.stringify(toProjectFile(doc.name, payload), null, 2),
-      'application/json',
+      "application/json",
     );
   };
 
@@ -389,14 +448,14 @@ export default function App() {
       e.preventDefault();
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
-      if (file.type.startsWith('image/')) void handleUpload(file);
-      else if (file.name.endsWith('.json')) void handleImportProject(file);
+      if (file.type.startsWith("image/")) void handleUpload(file);
+      else if (file.name.endsWith(".json")) void handleImportProject(file);
     };
-    window.addEventListener('dragover', over);
-    window.addEventListener('drop', drop);
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
     return () => {
-      window.removeEventListener('dragover', over);
-      window.removeEventListener('drop', drop);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -416,7 +475,7 @@ export default function App() {
         onUpload={handleUpload}
         onClearImage={handleClearImage}
         onDetect={() => {
-          setTab('select');
+          setTab("select");
           setSeeds([]);
           setDetectToken((t) => t + 1);
         }}
@@ -441,25 +500,27 @@ export default function App() {
       <main className="stage">
         <nav className="tabs">
           <button
-            className={tab === 'select' ? 'tab active' : 'tab'}
-            onClick={() => setTab('select')}
+            className={tab === "select" ? "tab active" : "tab"}
+            onClick={() => setTab("select")}
           >
             Trace outline
           </button>
           <button
-            className={tab === 'design' ? 'tab active' : 'tab'}
-            onClick={() => setTab('design')}
+            className={tab === "design" ? "tab active" : "tab"}
+            onClick={() => setTab("design")}
           >
             Carving preview
           </button>
           <button
-            className={tab === 'template' ? 'tab active' : 'tab'}
-            onClick={() => setTab('template')}
+            className={tab === "template" ? "tab active" : "tab"}
+            onClick={() => setTab("template")}
           >
             Measured template
           </button>
           <div className="tab-spacer" />
-          {layout?.overflow && <span className="tab-warn">{layout.overflowReason}</span>}
+          {layout?.overflow && (
+            <span className="tab-warn">{layout.overflowReason}</span>
+          )}
           {textBoxResult.degraded && (
             <span className="tab-warn">
               No room for text at that margin — using the bounding box instead
@@ -468,7 +529,7 @@ export default function App() {
         </nav>
 
         <div className="stage-body">
-          {tab === 'select' && (
+          {tab === "select" && (
             <SelectStage
               image={image}
               settings={doc.selection}
@@ -479,7 +540,7 @@ export default function App() {
               savedPoly={doc.outline.tracedPoly}
             />
           )}
-          {tab === 'design' && (
+          {tab === "design" && (
             <PreviewStage
               boardPoly={boardPoly}
               widthMm={doc.dims.widthMm}
@@ -505,7 +566,7 @@ export default function App() {
               }}
             />
           )}
-          {tab === 'template' && (
+          {tab === "template" && (
             <TemplateStage
               built={built}
               layout={layout}
