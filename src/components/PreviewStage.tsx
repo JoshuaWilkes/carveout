@@ -11,7 +11,10 @@ import {
 } from '../lib/carveSurface';
 import { bbox, polyToPathData, type Poly, type Rect } from '../lib/geometry';
 import { rasteriseCoverage, resampleAlbedo, type LoadedImage } from '../lib/image';
+import type { Margins, TextBoxSpace } from '../lib/textArea';
 import { drawLayout, type Layout } from '../lib/textLayout';
+import type { Unit } from '../lib/units';
+import TextBoxEditor from './TextBoxEditor';
 
 /**
  * The carving preview.
@@ -48,6 +51,14 @@ interface Props {
   letterOpacity: number;
   wood: WoodOptions;
   showTextBox: boolean;
+  /** Turn the text box into a draggable, resizable one. */
+  editBox: boolean;
+  textBoxSpace: TextBoxSpace | null;
+  margins: Margins;
+  constrainTextBox: boolean;
+  unit: Unit;
+  onTextBoxChange?: (rect: Rect) => void;
+  onTextBoxCommit?: () => void;
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
 }
 
@@ -75,6 +86,13 @@ export default function PreviewStage(props: Props) {
     wood,
     showTextBox,
     textBox,
+    editBox,
+    textBoxSpace,
+    margins,
+    constrainTextBox,
+    unit,
+    onTextBoxChange,
+    onTextBoxCommit,
   } = props;
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -321,23 +339,39 @@ export default function PreviewStage(props: Props) {
             applyPointer(e.clientX, e.clientY);
           }}
         />
-        {showTextBox && (
+        {(showTextBox || editBox) && (
           <svg
-            className="preview-overlay"
+            className={`preview-overlay${editBox ? ' interactive' : ''}`}
             viewBox={`0 0 ${widthMm} ${heightMm}`}
             style={{ width: display.w, height: display.h }}
             preserveAspectRatio="none"
           >
-            <rect
-              x={textBox.x}
-              y={textBox.y}
-              width={textBox.w}
-              height={textBox.h}
-              fill="none"
-              stroke="#5aa7ff"
-              strokeWidth={Math.max(0.25, widthMm / 900)}
-              strokeDasharray={`${widthMm / 90} ${widthMm / 140}`}
-            />
+            {editBox && onTextBoxChange ? (
+              <TextBoxEditor
+                rect={textBox}
+                outer={{ x: 0, y: 0, w: widthMm, h: heightMm }}
+                space={textBoxSpace ?? null}
+                margins={margins}
+                constrain={constrainTextBox}
+                unit={unit}
+                // The overlay is stretched to the frame, so one millimetre is this many
+                // screen pixels regardless of how the pane has been resized.
+                mmPerPx={widthMm / Math.max(1, display.w)}
+                onChange={onTextBoxChange}
+                onCommit={onTextBoxCommit}
+              />
+            ) : (
+              <rect
+                x={textBox.x}
+                y={textBox.y}
+                width={textBox.w}
+                height={textBox.h}
+                fill="none"
+                stroke="#5aa7ff"
+                strokeWidth={Math.max(0.25, widthMm / 900)}
+                strokeDasharray={`${widthMm / 90} ${widthMm / 140}`}
+              />
+            )}
           </svg>
         )}
         <span className="light-marker" style={lightMarker} aria-hidden />

@@ -912,6 +912,57 @@ textarea {
   border-color: var(--accent);
 }
 
+/* --- the interactive text box ---------------------------------------------- */
+
+/*
+ * The overlay stays transparent to the pointer so dragging the workpiece still moves
+ * the light. Only the box and its handles take the pointer, which is what makes
+ * "inside the box moves the box, outside moves the light" work without a mode switch.
+ */
+.preview-overlay.interactive {
+  pointer-events: none;
+}
+
+.tb-body,
+.tb-handle {
+  pointer-events: auto;
+}
+
+.tb-body {
+  cursor: move;
+}
+
+.tb-editor .tb-gap text,
+.tb-editor text {
+  font-family: inherit;
+  user-select: none;
+}
+
+.tb-editor.active .tb-body {
+  cursor: grabbing;
+}
+
+/* --- per-side margins ------------------------------------------------------ */
+
+.margin-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.margin-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.margin-cell > span {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
 /* --- preview stage --------------------------------------------------------- */
 
 .preview-canvas {

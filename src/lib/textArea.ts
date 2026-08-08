@@ -234,13 +234,23 @@ export function buildTextBoxSpace(poly: Poly, margins: Margins): TextBoxSpace | 
  * Queries against the space
  * ------------------------------------------------------------------------ */
 
-/** The half-open grid range a millimetre rectangle covers. */
+/**
+ * The grid range a millimetre rectangle covers.
+ *
+ * The nudge matters. A rectangle produced by the automatic search lands exactly on cell
+ * boundaries, and without it floating-point error in the round trip through millimetres
+ * pulls in one extra row or column — which is a disallowed cell, so the app's own answer
+ * gets reported as not fitting. Rounding a hair inwards costs nothing (the grid is
+ * already a conservative approximation) and makes the two agree.
+ */
+const EDGE_EPS = 1e-6;
+
 function cellRange(space: TextBoxSpace, rect: Rect) {
   const { origin, cell, cols, rows } = space;
-  const c0 = Math.max(0, Math.floor((rect.x - origin.x) / cell));
-  const r0 = Math.max(0, Math.floor((rect.y - origin.y) / cell));
-  const c1 = Math.min(cols - 1, Math.ceil((rect.x + rect.w - origin.x) / cell) - 1);
-  const r1 = Math.min(rows - 1, Math.ceil((rect.y + rect.h - origin.y) / cell) - 1);
+  const c0 = Math.max(0, Math.floor((rect.x - origin.x) / cell + EDGE_EPS));
+  const r0 = Math.max(0, Math.floor((rect.y - origin.y) / cell + EDGE_EPS));
+  const c1 = Math.min(cols - 1, Math.ceil((rect.x + rect.w - origin.x) / cell - EDGE_EPS) - 1);
+  const r1 = Math.min(rows - 1, Math.ceil((rect.y + rect.h - origin.y) / cell - EDGE_EPS) - 1);
   return { c0, r0, c1, r1 };
 }
 

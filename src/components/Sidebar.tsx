@@ -8,7 +8,12 @@ import type { BoardShape } from "../lib/geometry";
 import { PAGE_SIZES, type PageSizeId, type PrintSettings } from "../lib/print";
 import type { TemplateSettings } from "../lib/template";
 import type { Layout, TypographyOptions } from "../lib/textLayout";
-import type { TextBoxMode } from "../lib/textArea";
+import {
+  uniformMargins,
+  type Margins,
+  type TextBoxFit,
+  type TextBoxMode,
+} from "../lib/textArea";
 import { formatLength, type Unit } from "../lib/units";
 import type {
   Appearance,
@@ -72,6 +77,8 @@ interface Props {
   onResetSelection: () => void;
   onClearRegion: () => void;
   onResetAll: () => void;
+  onTextBoxMode: (mode: TextBoxMode) => void;
+  onResetTextBox: () => void;
   onCustomFont: (file: File) => void;
   onWidth: (mm: number) => void;
   onHeight: (mm: number) => void;
@@ -85,6 +92,26 @@ interface Props {
   saveState: "idle" | "saving" | "saved";
   onError: (m: string) => void;
 }
+
+const PLACEMENT_HINT: Record<TextBoxMode, string> = {
+  auto: "Fitted inside the outline automatically, once the margins are held back",
+  manual: "Drag the box on the Carving preview; it snaps to the centre, to equal margins and to round numbers",
+  bbox: "Ignores the shape and uses the full bounding box, inset by the margins",
+};
+
+const FIT_HINT: Record<TextBoxFit, string> = {
+  widest:
+    "The widest box that stays a sensible height — takes the full span of the piece where it can",
+  tallest: "The tallest box that stays a sensible width",
+  area: "The most room overall, which on a live-edged piece is often not the widest",
+};
+
+const MARGIN_SIDES: Array<{ key: keyof Margins; label: string }> = [
+  { key: "top", label: "Top" },
+  { key: "right", label: "Right" },
+  { key: "bottom", label: "Bottom" },
+  { key: "left", label: "Left" },
+];
 
 const TOOL_HINT: Record<SelectionTool, string> = {
   wand: "Click the workpiece and the outline follows the colour",
@@ -629,27 +656,106 @@ export default function Sidebar(props: Props) {
 
         {/* ---------------------------------------------------------------- */}
         <Section title="Text area" step={4} defaultOpen={false}>
-          <Field
-            label="Placement"
-            hint="Auto finds the largest rectangle that fits inside the outline, once the margin is held back"
-          >
+          <Field label="Placement" hint={PLACEMENT_HINT[doc.textBox.mode]}>
             <Segmented
               value={doc.textBox.mode}
-              onChange={(v: TextBoxMode) => update.textBox({ mode: v })}
+              onChange={props.onTextBoxMode}
               options={[
                 { value: "auto", label: "Auto" },
+                { value: "manual", label: "Place by hand" },
                 { value: "bbox", label: "Full width" },
               ]}
             />
           </Field>
-          <Field label="Margin from the edge">
-            <LengthInput
-              mm={doc.textBox.marginMm}
-              unit={unit}
-              onChange={(mm) => update.textBox({ marginMm: mm })}
-              min={0}
-            />
+
+          {doc.textBox.mode === "auto" && (
+            <Field
+              label="Fit rule"
+              hint={FIT_HINT[doc.textBox.fit]}
+            >
+              <Segmented
+                value={doc.textBox.fit}
+                onChange={(v: TextBoxFit) => update.textBox({ fit: v })}
+                options={[
+                  { value: "widest", label: "Widest" },
+                  { value: "tallest", label: "Tallest" },
+                  { value: "area", label: "Largest" },
+                ]}
+              />
+            </Field>
+          )}
+
+          {doc.textBox.mode === "manual" && (
+            <>
+              <Toggle
+                checked={doc.textBox.constrainToPiece}
+                onChange={(v) => update.textBox({ constrainToPiece: v })}
+                label="Keep the box inside the workpiece"
+              />
+              <Button onClick={props.onResetTextBox} full>
+                Snap back to the automatic box
+              </Button>
+            </>
+          )}
+
+          <Field
+            label={doc.textBox.linkedMargins ? "Margin from the edge" : "Margins"}
+            hint={
+              doc.textBox.mode === "manual"
+                ? "Held back from the outline; the box snaps to these while you drag it"
+                : "Clear space held back from the outline before the box is fitted"
+            }
+          >
+            {doc.textBox.linkedMargins ? (
+              <LengthInput
+                mm={doc.textBox.margins.top}
+                unit={unit}
+                onChange={(mm) => update.textBox({ margins: uniformMargins(mm) })}
+                min={0}
+              />
+            ) : (
+              <div className="margin-grid">
+                {MARGIN_SIDES.map((side) => (
+                  <label key={side.key} className="margin-cell">
+                    <span>{side.label}</span>
+                    <LengthInput
+                      mm={doc.textBox.margins[side.key]}
+                      unit={unit}
+                      onChange={(mm) =>
+                        update.textBox({
+                          margins: { ...doc.textBox.margins, [side.key]: mm },
+                        })
+                      }
+                      min={0}
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
           </Field>
+          <Toggle
+            checked={!doc.textBox.linkedMargins}
+            onChange={(v) =>
+              update.textBox(
+                v
+                  ? { linkedMargins: false }
+                  : // Collapsing back to one figure takes the largest, since that is the
+                    // only choice that cannot move the box closer to an edge than it is now.
+                    {
+                      linkedMargins: true,
+                      margins: uniformMargins(
+                        Math.max(
+                          doc.textBox.margins.top,
+                          doc.textBox.margins.right,
+                          doc.textBox.margins.bottom,
+                          doc.textBox.margins.left,
+                        ),
+                      ),
+                    },
+              )
+            }
+            label="Set each side separately"
+          />
         </Section>
 
         {/* ---------------------------------------------------------------- */}

@@ -20,6 +20,7 @@ import {
   makeShape,
   type Poly,
   type Pt,
+  type Rect,
 } from "./lib/geometry";
 import { loadImageData, normaliseUpload, type LoadedImage } from "./lib/image";
 import {
@@ -38,7 +39,12 @@ import {
   toProjectFile,
 } from "./lib/storage";
 import { buildTemplate } from "./lib/template";
-import { computeTextBox } from "./lib/textArea";
+import {
+  buildTextBoxSpace,
+  computeTextBox,
+  rectToManual,
+  type TextBoxMode,
+} from "./lib/textArea";
 import { layoutText, layoutToPath } from "./lib/textLayout";
 import type { Doc, ProjectMeta } from "./types";
 
@@ -231,17 +237,43 @@ export default function App() {
     );
   }, [hasTrace, doc.outline, dims]);
 
+  /**
+   * The space the lettering is allowed to occupy, built once per shape-and-margin
+   * change. Both the automatic placement and the interactive box test against this same
+   * grid, so what the app chooses and what a hand-placed box is permitted to do can
+   * never drift apart.
+   */
+  const textBoxSpace = useMemo(
+    () => buildTextBoxSpace(boardPoly, doc.textBox.margins),
+    [boardPoly, doc.textBox.margins],
+  );
+
   const textBoxResult = useMemo(
     () =>
       computeTextBox({
         poly: boardPoly,
         mode: doc.textBox.mode,
-        marginMm: doc.textBox.marginMm,
-        manual: doc.textBox.manual ?? undefined,
+        margins: doc.textBox.margins,
+        fit: doc.textBox.fit,
+        manual: doc.textBox.manual,
+        space: textBoxSpace,
       }),
-    [boardPoly, doc.textBox],
+    [boardPoly, doc.textBox, textBoxSpace],
   );
   const textBox = textBoxResult.rect;
+
+  /** Where the automatic search would put the box, whatever mode is in force. */
+  const autoBox = useMemo(
+    () =>
+      computeTextBox({
+        poly: boardPoly,
+        mode: 'auto',
+        margins: doc.textBox.margins,
+        fit: doc.textBox.fit,
+        space: textBoxSpace,
+      }).rect,
+    [boardPoly, doc.textBox.margins, doc.textBox.fit, textBoxSpace],
+  );
 
   const layout = useMemo(
     () => (font ? layoutText(font, textBox, doc.typography) : null),
@@ -343,6 +375,43 @@ export default function App() {
       scaleRef: { a, b, lengthMm: d.scaleRef?.lengthMm ?? 100 },
     }));
   }, []);
+
+  /**
+   * The interactive box hands back millimetres on the workpiece; the document keeps
+   * fractions of it, so the layout survives the piece being resized underneath it.
+   */
+  const handleTextBoxDrag = useCallback(
+    (rect: Rect) => {
+      const outer = { x: 0, y: 0, w: dims.widthMm, h: dims.heightMm };
+      update.textBox({ manual: rectToManual(rect, outer) });
+    },
+    [dims.widthMm, dims.heightMm, update],
+  );
+
+  /** Switch to a hand-placed box, starting from wherever the automatic one landed. */
+  const handleTextBoxMode = useCallback(
+    (mode: TextBoxMode) => {
+      if (mode !== "manual") {
+        update.textBox({ mode });
+        return;
+      }
+      const outer = { x: 0, y: 0, w: dims.widthMm, h: dims.heightMm };
+      setDoc((d) => ({
+        ...d,
+        textBox: {
+          ...d.textBox,
+          mode,
+          manual: d.textBox.manual ?? rectToManual(autoBox, outer),
+        },
+      }));
+    },
+    [autoBox, dims.widthMm, dims.heightMm, update],
+  );
+
+  const handleResetTextBox = useCallback(() => {
+    const outer = { x: 0, y: 0, w: dims.widthMm, h: dims.heightMm };
+    update.textBox({ manual: rectToManual(autoBox, outer) });
+  }, [autoBox, dims.widthMm, dims.heightMm, update]);
 
   const handleUpload = async (file: File) => {
     try {
@@ -576,6 +645,8 @@ export default function App() {
         }}
         onClearRegion={() => update.selection({ region: null })}
         onResetAll={handleResetAll}
+        onTextBoxMode={handleTextBoxMode}
+        onResetTextBox={handleResetTextBox}
         onCustomFont={handleCustomFont}
         onWidth={setWidth}
         onHeight={setHeight}
@@ -619,6 +690,11 @@ export default function App() {
               No room for text at that margin — using the bounding box instead
             </span>
           )}
+          {textBoxResult.outside && (
+            <span className="tab-warn">
+              The text area reaches past the workpiece
+            </span>
+          )}
         </nav>
 
         <div className="stage-body">
@@ -660,6 +736,12 @@ export default function App() {
               letterOpacity={doc.appearance.letterOpacity}
               wood={doc.appearance.wood}
               showTextBox={doc.template.showTextBox}
+              editBox={doc.textBox.mode === "manual"}
+              textBoxSpace={textBoxSpace}
+              margins={doc.textBox.margins}
+              constrainTextBox={doc.textBox.constrainToPiece}
+              unit={doc.unit}
+              onTextBoxChange={handleTextBoxDrag}
               onCanvasReady={(c) => {
                 previewCanvas.current = c;
               }}
