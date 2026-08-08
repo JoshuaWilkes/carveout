@@ -14,7 +14,13 @@ import {
   installCustomFont,
   loadFont,
 } from "./lib/fonts";
-import { bbox, fitPolyToRect, makeShape, type Poly } from "./lib/geometry";
+import {
+  bbox,
+  fitPolyToRect,
+  makeShape,
+  type Poly,
+  type Pt,
+} from "./lib/geometry";
 import { loadImageData, normaliseUpload, type LoadedImage } from "./lib/image";
 import {
   arrayBufferToBase64,
@@ -46,6 +52,8 @@ export default function App() {
   const [font, setFont] = useState<Font | null>(null);
   const [seeds, setSeeds] = useState<Seed[]>([]);
   const [detectToken, setDetectToken] = useState(0);
+  /** Armed by the sidebar; the next drag on the photo lays down a reference line. */
+  const [measuring, setMeasuring] = useState(false);
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">(
     "idle",
@@ -175,8 +183,38 @@ export default function App() {
     return b.h > 0 ? b.w / b.h : null;
   }, [hasTrace, doc.outline.tracedPoly]);
 
+  /**
+   * The size the workpiece actually is.
+   *
+   * A reference measurement drawn on the photo wins over the typed width and height:
+   * it is a statement about the real piece, where the typed figures are only ever an
+   * estimate of the outline's bounding box. Deriving both axes from the one scale keeps
+   * the traced proportions exact, so the numbers can't drift apart from the shape.
+   */
+  const dims = useMemo(() => {
+    const ref = doc.scaleRef;
+    if (!hasTrace || !ref || ref.lengthMm <= 0) return doc.dims;
+    const px = Math.hypot(ref.b.x - ref.a.x, ref.b.y - ref.a.y);
+    if (px < 1) return doc.dims;
+    const pxPerMm = px / ref.lengthMm;
+    const b = bbox(doc.outline.tracedPoly);
+    return {
+      ...doc.dims,
+      widthMm: b.w / pxPerMm,
+      heightMm: b.h / pxPerMm,
+    };
+  }, [hasTrace, doc.scaleRef, doc.dims, doc.outline.tracedPoly]);
+
+  /** Millimetres per image pixel, for labelling the reference line as it is drawn. */
+  const mmPerPx = useMemo(() => {
+    const ref = doc.scaleRef;
+    if (!ref || ref.lengthMm <= 0) return null;
+    const px = Math.hypot(ref.b.x - ref.a.x, ref.b.y - ref.a.y);
+    return px >= 1 ? ref.lengthMm / px : null;
+  }, [doc.scaleRef]);
+
   const boardPoly: Poly = useMemo(() => {
-    const { widthMm, heightMm } = doc.dims;
+    const { widthMm, heightMm } = dims;
     if (hasTrace) {
       return fitPolyToRect(doc.outline.tracedPoly, {
         x: 0,
@@ -191,7 +229,7 @@ export default function App() {
       heightMm,
       doc.outline.cornerRadiusMm,
     );
-  }, [hasTrace, doc.outline, doc.dims]);
+  }, [hasTrace, doc.outline, dims]);
 
   const textBoxResult = useMemo(
     () =>
@@ -221,8 +259,8 @@ export default function App() {
     () =>
       buildTemplate({
         boardPoly,
-        widthMm: doc.dims.widthMm,
-        heightMm: doc.dims.heightMm,
+        widthMm: dims.widthMm,
+        heightMm: dims.heightMm,
         layout,
         glyphPath,
         textBox,
@@ -233,7 +271,7 @@ export default function App() {
       }),
     [
       boardPoly,
-      doc.dims,
+      dims,
       layout,
       glyphPath,
       textBox,
@@ -294,6 +332,18 @@ export default function App() {
     });
   }, []);
 
+  /**
+   * A freshly drawn reference keeps whatever length was last typed, so redrawing a line
+   * that was slightly off does not also throw away the measurement that went with it.
+   */
+  const handleScaleRef = useCallback((a: Pt, b: Pt) => {
+    setMeasuring(false);
+    setDoc((d) => ({
+      ...d,
+      scaleRef: { a, b, lengthMm: d.scaleRef?.lengthMm ?? 100 },
+    }));
+  }, []);
+
   const handleUpload = async (file: File) => {
     try {
       const { dataUrl, width, height } = await normaliseUpload(file);
@@ -302,6 +352,10 @@ export default function App() {
         ...d,
         image: { dataUrl, width, height, name: file.name },
         outline: { ...d.outline, source: "photo", tracedPoly: [] },
+        // A region drawn over the old photo means nothing over the new one, and neither
+        // does a scale measured off it — the new shot has its own px/mm.
+        selection: { ...d.selection, region: null },
+        scaleRef: null,
       }));
       setTab("select");
     } catch (err) {
@@ -315,6 +369,8 @@ export default function App() {
       ...d,
       image: null,
       outline: { ...d.outline, source: "shape", tracedPoly: [] },
+      selection: { ...d.selection, region: null },
+      scaleRef: null,
     }));
   };
 
@@ -410,6 +466,29 @@ export default function App() {
     setProjectId(newId());
   };
 
+  /**
+   * Put everything back to how the app starts, in place.
+   *
+   * Deliberately keeps the current project id rather than minting a new one: the
+   * complaint this answers is that the app quietly reloads the last session, and
+   * starting a fresh id would leave that session sitting in the project list to be
+   * restored again later. Reusing the slot means the reset is what gets remembered.
+   */
+  const handleResetAll = () => {
+    const ok = window.confirm(
+      "Reset every setting back to its default and clear the photo, text and outline?\n\nOther saved projects are left alone.",
+    );
+    if (!ok) return;
+    clearCustomFont();
+    setSeeds([]);
+    setMeasuring(false);
+    setDoc(newDoc());
+    setTab("design");
+    setAnimate(false);
+    setAnimateSpeed(0.7);
+    setError(null);
+  };
+
   const handleExportProject = () => {
     const custom = customFontData();
     const payload: Doc =
@@ -464,6 +543,17 @@ export default function App() {
     <div className="app">
       <Sidebar
         doc={doc}
+        dims={dims}
+        measuring={measuring}
+        onMeasure={() => {
+          setTab("select");
+          setMeasuring(true);
+        }}
+        onCancelMeasure={() => setMeasuring(false)}
+        onClearScaleRef={() => {
+          setMeasuring(false);
+          update.set({ scaleRef: null });
+        }}
         update={update}
         layout={layout}
         hasImage={!!doc.image}
@@ -481,8 +571,11 @@ export default function App() {
         }}
         onResetSelection={() => {
           setSeeds([]);
+          update.selection({ region: null });
           handleOutline([]);
         }}
+        onClearRegion={() => update.selection({ region: null })}
+        onResetAll={handleResetAll}
         onCustomFont={handleCustomFont}
         onWidth={setWidth}
         onHeight={setHeight}
@@ -535,16 +628,22 @@ export default function App() {
               settings={doc.selection}
               seeds={seeds}
               onSeedsChange={setSeeds}
+              onRegionChange={(region) => update.selection({ region })}
               onOutline={handleOutline}
               autoDetectToken={detectToken}
               savedPoly={doc.outline.tracedPoly}
+              measuring={measuring}
+              scaleRef={doc.scaleRef}
+              mmPerPx={mmPerPx}
+              unit={doc.unit}
+              onScaleRef={handleScaleRef}
             />
           )}
           {tab === "design" && (
             <PreviewStage
               boardPoly={boardPoly}
-              widthMm={doc.dims.widthMm}
-              heightMm={doc.dims.heightMm}
+              widthMm={dims.widthMm}
+              heightMm={dims.heightMm}
               layout={layout}
               font={font}
               textBox={textBox}

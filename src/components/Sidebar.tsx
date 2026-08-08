@@ -16,7 +16,9 @@ import type {
   Doc,
   OutlineState,
   ProjectMeta,
+  RegionMode,
   SelectionSettings,
+  SelectionTool,
   TextBoxSettings,
 } from "../types";
 import FontPicker from "./FontPicker";
@@ -50,6 +52,12 @@ export interface Updaters {
 
 interface Props {
   doc: Doc;
+  /** The size in force — derived from a reference measurement when there is one. */
+  dims: Dimensions;
+  measuring: boolean;
+  onMeasure: () => void;
+  onCancelMeasure: () => void;
+  onClearScaleRef: () => void;
   update: Updaters;
   layout: Layout | null;
   hasImage: boolean;
@@ -62,6 +70,8 @@ interface Props {
   onClearImage: () => void;
   onDetect: () => void;
   onResetSelection: () => void;
+  onClearRegion: () => void;
+  onResetAll: () => void;
   onCustomFont: (file: File) => void;
   onWidth: (mm: number) => void;
   onHeight: (mm: number) => void;
@@ -76,6 +86,12 @@ interface Props {
   onError: (m: string) => void;
 }
 
+const TOOL_HINT: Record<SelectionTool, string> = {
+  wand: "Click the workpiece and the outline follows the colour",
+  rect: "Drag a box on the photo — good enough when the piece is square-edged",
+  lasso: "Draw roughly around the piece; the edge is found inside what you drew",
+};
+
 const SHAPES: Array<{ value: BoardShape; label: string }> = [
   { value: "rect", label: "Rectangle" },
   { value: "rounded", label: "Rounded" },
@@ -85,8 +101,10 @@ const SHAPES: Array<{ value: BoardShape; label: string }> = [
 ];
 
 export default function Sidebar(props: Props) {
-  const { doc, update, layout } = props;
+  const { doc, dims, update, layout } = props;
   const unit = doc.unit;
+  /** A reference line is down and the width and height are being derived from it. */
+  const calibrated = !!doc.scaleRef && props.hasTrace;
   const fileRef = useRef<HTMLInputElement>(null);
   const fontFileRef = useRef<HTMLInputElement>(null);
   const projectFileRef = useRef<HTMLInputElement>(null);
@@ -96,6 +114,9 @@ export default function Sidebar(props: Props) {
       fractional: doc.template.fractional,
       denom: doc.template.denom,
     });
+
+  const hasRegion = (doc.selection.region?.length ?? 0) > 2;
+  const verbatim = hasRegion && doc.selection.regionMode === "outline";
 
   return (
     <aside className="sidebar">
@@ -107,6 +128,13 @@ export default function Sidebar(props: Props) {
           <h1>CarveOut</h1>
           <p>Lettering templates for hand carving</p>
         </div>
+        <button
+          className="brand-reset"
+          title="Put every setting back to its default and start a blank piece"
+          onClick={props.onResetAll}
+        >
+          Reset
+        </button>
       </header>
 
       <div className="sidebar-scroll">
@@ -145,7 +173,7 @@ export default function Sidebar(props: Props) {
                     unit={unit}
                     onChange={(mm) => update.outline({ cornerRadiusMm: mm })}
                     min={0}
-                    max={Math.min(doc.dims.widthMm, doc.dims.heightMm) / 2}
+                    max={Math.min(dims.widthMm, dims.heightMm) / 2}
                   />
                 </Field>
               )}
@@ -178,33 +206,85 @@ export default function Sidebar(props: Props) {
 
               {props.hasImage && (
                 <>
+                  <Field
+                    label="Selection tool"
+                    hint={TOOL_HINT[doc.selection.tool]}
+                  >
+                    <Segmented
+                      value={doc.selection.tool}
+                      onChange={(v: SelectionTool) =>
+                        update.selection({ tool: v })
+                      }
+                      options={[
+                        { value: "wand", label: "Magic wand" },
+                        { value: "rect", label: "Rectangle" },
+                        { value: "lasso", label: "Freehand" },
+                      ]}
+                    />
+                  </Field>
+
+                  {hasRegion && (
+                    <>
+                      <Field
+                        label="The shape I drew"
+                        hint={
+                          doc.selection.regionMode === "refine"
+                            ? "The detector only looks inside your shape, and snaps to the real edge it finds there"
+                            : "The outline is exactly what you drew"
+                        }
+                      >
+                        <Segmented
+                          value={doc.selection.regionMode}
+                          onChange={(v: RegionMode) =>
+                            update.selection({ regionMode: v })
+                          }
+                          options={[
+                            { value: "refine", label: "Snap to the edge" },
+                            { value: "outline", label: "Use as drawn" },
+                          ]}
+                        />
+                      </Field>
+                      <Button onClick={props.onClearRegion} full>
+                        Clear the drawn shape
+                      </Button>
+                    </>
+                  )}
+
                   <Row>
                     <Button onClick={props.onDetect} full>
                       Detect workpiece
                     </Button>
                     <Button onClick={props.onResetSelection}>Clear</Button>
                   </Row>
-                  <Field
-                    label="Tolerance"
-                    hint="How different a pixel may be and still be included"
-                  >
-                    <Slider
-                      value={doc.selection.tolerance}
-                      min={1}
-                      max={80}
-                      onChange={(v) => update.selection({ tolerance: v })}
-                      format={(v) => `${v}%`}
-                    />
-                  </Field>
-                  <Field label="Grow / shrink edge">
-                    <Slider
-                      value={doc.selection.feather}
-                      min={-12}
-                      max={12}
-                      onChange={(v) => update.selection({ feather: v })}
-                      format={(v) => `${v > 0 ? "+" : ""}${v} px`}
-                    />
-                  </Field>
+
+                  {/* None of the colour analysis applies when the drawn shape is
+                      taken verbatim, so it is hidden rather than left there doing
+                      nothing when the sliders are dragged. */}
+                  {!verbatim && (
+                    <>
+                      <Field
+                        label="Tolerance"
+                        hint="How different a pixel may be and still be included"
+                      >
+                        <Slider
+                          value={doc.selection.tolerance}
+                          min={1}
+                          max={80}
+                          onChange={(v) => update.selection({ tolerance: v })}
+                          format={(v) => `${v}%`}
+                        />
+                      </Field>
+                      <Field label="Grow / shrink edge">
+                        <Slider
+                          value={doc.selection.feather}
+                          min={-12}
+                          max={12}
+                          onChange={(v) => update.selection({ feather: v })}
+                          format={(v) => `${v > 0 ? "+" : ""}${v} px`}
+                        />
+                      </Field>
+                    </>
+                  )}
                   <Field label="Outline smoothing">
                     <Slider
                       value={doc.selection.simplifyPx}
@@ -215,26 +295,30 @@ export default function Sidebar(props: Props) {
                       format={(v) => v.toFixed(1)}
                     />
                   </Field>
-                  <Toggle
-                    checked={doc.selection.contiguous}
-                    onChange={(v) => update.selection({ contiguous: v })}
-                    label="Connected region only"
-                  />
-                  <Toggle
-                    checked={doc.selection.invert}
-                    onChange={(v) => update.selection({ invert: v })}
-                    label="Invert (click the background instead)"
-                  />
-                  <Toggle
-                    checked={doc.selection.fillHoles}
-                    onChange={(v) => update.selection({ fillHoles: v })}
-                    label="Fill holes from knots and grain"
-                  />
-                  <Toggle
-                    checked={doc.selection.largestOnly}
-                    onChange={(v) => update.selection({ largestOnly: v })}
-                    label="Discard stray specks"
-                  />
+                  {!verbatim && (
+                    <>
+                      <Toggle
+                        checked={doc.selection.contiguous}
+                        onChange={(v) => update.selection({ contiguous: v })}
+                        label="Connected region only"
+                      />
+                      <Toggle
+                        checked={doc.selection.invert}
+                        onChange={(v) => update.selection({ invert: v })}
+                        label="Invert (click the background instead)"
+                      />
+                      <Toggle
+                        checked={doc.selection.fillHoles}
+                        onChange={(v) => update.selection({ fillHoles: v })}
+                        label="Fill holes from knots and grain"
+                      />
+                      <Toggle
+                        checked={doc.selection.largestOnly}
+                        onChange={(v) => update.selection({ largestOnly: v })}
+                        label="Discard stray specks"
+                      />
+                    </>
+                  )}
                 </>
               )}
               {!props.hasTrace && props.hasImage && (
@@ -260,40 +344,101 @@ export default function Sidebar(props: Props) {
               ]}
             />
           </Field>
+          {/* Sizing from a reference is only meaningful once there is a photo with an
+              outline on it — there is nothing to measure against otherwise. */}
+          {props.hasImage && props.hasTrace && (
+            <Field
+              label="Size from the photo"
+              hint={
+                calibrated
+                  ? "Both dimensions come from this measurement, so the traced proportions are held exactly"
+                  : "Mark something on the photo you have measured — a board edge, or the ruler in shot — and the rest follows"
+              }
+            >
+              {props.measuring ? (
+                <>
+                  <p className="hint warn">
+                    Drag along your measured feature on the Trace outline tab. The
+                    ends snap to the outline.
+                  </p>
+                  <Button onClick={props.onCancelMeasure} full>
+                    Cancel
+                  </Button>
+                </>
+              ) : (
+                <Row>
+                  <Button
+                    onClick={props.onMeasure}
+                    variant={calibrated ? "default" : "primary"}
+                    full
+                  >
+                    {calibrated
+                      ? "Redraw the reference"
+                      : "Measure from the photo…"}
+                  </Button>
+                  {calibrated && (
+                    <Button onClick={props.onClearScaleRef}>Remove</Button>
+                  )}
+                </Row>
+              )}
+            </Field>
+          )}
+
+          {calibrated && (
+            <Field
+              label="That line measures"
+              hint="Type what you measured with a tape or rule"
+            >
+              <LengthInput
+                mm={doc.scaleRef!.lengthMm}
+                unit={unit}
+                onChange={(mm) =>
+                  update.set({
+                    scaleRef: { ...doc.scaleRef!, lengthMm: Math.max(1, mm) },
+                  })
+                }
+                min={1}
+              />
+            </Field>
+          )}
+
           <Row>
             <Field label="Width">
               <LengthInput
-                mm={doc.dims.widthMm}
+                mm={dims.widthMm}
                 unit={unit}
                 onChange={props.onWidth}
                 min={5}
+                disabled={calibrated}
               />
             </Field>
             <Field label="Height">
               <LengthInput
-                mm={doc.dims.heightMm}
+                mm={dims.heightMm}
                 unit={unit}
                 onChange={props.onHeight}
                 min={5}
-                disabled={doc.dims.lockAspect && props.hasTrace}
+                disabled={calibrated || (dims.lockAspect && props.hasTrace)}
               />
             </Field>
           </Row>
-          <Toggle
-            checked={doc.dims.lockAspect}
-            onChange={(v) => update.dims({ lockAspect: v })}
-            label={
-              props.hasTrace
-                ? "Hold the traced shape’s proportions"
-                : "Hold proportions (needs a traced outline)"
-            }
-          />
+          {!calibrated && (
+            <Toggle
+              checked={dims.lockAspect}
+              onChange={(v) => update.dims({ lockAspect: v })}
+              label={
+                props.hasTrace
+                  ? "Hold the traced shape’s proportions"
+                  : "Hold proportions (needs a traced outline)"
+              }
+            />
+          )}
           <Field
             label="Stock thickness"
             hint="Recorded on the template; also caps the cut depth"
           >
             <LengthInput
-              mm={doc.dims.thicknessMm}
+              mm={dims.thicknessMm}
               unit={unit}
               onChange={(mm) => update.dims({ thicknessMm: mm })}
               min={1}
@@ -564,7 +709,7 @@ export default function Sidebar(props: Props) {
               unit={unit}
               onChange={(mm) => update.carve({ maxDepthMm: mm })}
               min={0.2}
-              max={Math.max(1, doc.dims.thicknessMm * 0.8)}
+              max={Math.max(1, dims.thicknessMm * 0.8)}
             />
           </Field>
         </Section>
@@ -832,6 +977,11 @@ export default function Sidebar(props: Props) {
                 ? "Saved in this browser"
                 : "Changes save automatically"}
           </p>
+          <p className="hint">
+            This project reopens automatically next time. “Reset” at the top of
+            the panel clears it back to defaults; “New” starts a second project
+            and leaves this one in the list below.
+          </p>
 
           <Row>
             <Button onClick={props.onNewProject} full>
@@ -841,6 +991,9 @@ export default function Sidebar(props: Props) {
               Export
             </Button>
           </Row>
+          <Button onClick={props.onResetAll} variant="danger" full>
+            Reset everything to defaults
+          </Button>
           <input
             ref={projectFileRef}
             type="file"

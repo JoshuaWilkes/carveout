@@ -30,6 +30,7 @@ export function newDoc(): Doc {
     outline: defaultOutline(),
     selection: defaultSelection(),
     dims: defaultDimensions(),
+    scaleRef: null,
     fontId: 'cinzel',
     customFont: null,
     typography: defaultTypography(),

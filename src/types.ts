@@ -1,5 +1,5 @@
 import type { CarveParams, LightParams, WoodOptions } from './lib/carveSurface';
-import type { BoardShape, Poly, Rect } from './lib/geometry';
+import type { BoardShape, Poly, Pt, Rect } from './lib/geometry';
 import type { PrintSettings } from './lib/print';
 import type { TemplateSettings } from './lib/template';
 import type { TypographyOptions } from './lib/textLayout';
@@ -13,7 +13,14 @@ export interface ImageRef {
   name: string;
 }
 
+/** How the user is picking the workpiece out of the photo. */
+export type SelectionTool = 'wand' | 'rect' | 'lasso';
+
+/** What a hand-drawn region is for once it has been drawn. */
+export type RegionMode = 'outline' | 'refine';
+
 export interface SelectionSettings {
+  tool: SelectionTool;
   tolerance: number;
   contiguous: boolean;
   /** Flip the selection — for when clicking the background is the easier shot. */
@@ -24,9 +31,17 @@ export interface SelectionSettings {
   largestOnly: boolean;
   simplifyPx: number;
   smoothPasses: number;
+  /**
+   * Region drawn by hand, in image pixel coordinates. A rectangle is stored as its
+   * four corners, a lasso as its traced ring — one shape covers both tools.
+   */
+  region: Poly | null;
+  /** 'outline' takes the drawn shape as-is; 'refine' snaps to the real edge inside it. */
+  regionMode: RegionMode;
 }
 
 export const defaultSelection = (): SelectionSettings => ({
+  tool: 'wand',
   tolerance: 22,
   contiguous: true,
   invert: false,
@@ -35,6 +50,8 @@ export const defaultSelection = (): SelectionSettings => ({
   largestOnly: true,
   simplifyPx: 1.6,
   smoothPasses: 2,
+  region: null,
+  regionMode: 'refine',
 });
 
 export interface OutlineState {
@@ -52,6 +69,21 @@ export const defaultOutline = (): OutlineState => ({
   cornerRadiusMm: 18,
   tracedPoly: [],
 });
+
+/**
+ * A known length marked on the photo, used to give the trace a real-world size.
+ *
+ * Both ends are in image pixel coordinates, so the reference survives the photo being
+ * displayed at any size and stays valid as long as the photo does. One line is enough:
+ * a photo shot square-on has a single scale, and deriving both axes from it means the
+ * traced outline keeps exactly the proportions it was traced with.
+ */
+export interface ScaleRef {
+  a: Pt;
+  b: Pt;
+  /** What the line between a and b actually measures, in millimetres. */
+  lengthMm: number;
+}
 
 export interface Dimensions {
   widthMm: number;
@@ -107,6 +139,8 @@ export interface Doc {
   outline: OutlineState;
   selection: SelectionSettings;
   dims: Dimensions;
+  /** When set, `dims` is derived from this rather than typed. */
+  scaleRef: ScaleRef | null;
   fontId: string;
   customFont: CustomFontRef | null;
   typography: TypographyOptions;

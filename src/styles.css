@@ -17,6 +17,8 @@
   --danger: #d9694a;
   --ok: #74a662;
   --blue: #5aa7ff;
+  /* Reference measurements, kept distinct from the outline's amber. */
+  --measure: #5ee08a;
   --radius: 8px;
   --sidebar: 344px;
   color-scheme: dark;
@@ -102,6 +104,23 @@ textarea {
   margin: 1px 0 0;
   font-size: 11.5px;
   color: var(--dim);
+}
+
+.brand-reset {
+  margin-left: auto;
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.brand-reset:hover {
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .sidebar-scroll {
@@ -811,6 +830,25 @@ textarea {
   cursor: crosshair;
   image-rendering: auto;
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+}
+
+/* Drawing a region is a drag, so the browser's own image drag has to stay out of it. */
+.select-canvas.drawing {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Measuring suspends tracing entirely; the frame says so at a glance. */
+.select-canvas.measuring {
+  box-shadow:
+    0 0 0 2px var(--measure),
+    0 14px 40px rgba(0, 0, 0, 0.5);
+}
+
+.badge.tip.measuring {
+  color: var(--measure);
+  border-color: var(--measure);
 }
 
 .select-overlay,
