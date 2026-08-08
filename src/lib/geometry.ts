@@ -169,6 +169,85 @@ export function decimate(poly: Poly, minDist: number): Poly {
   return out;
 }
 
+/**
+ * The closest point to `p` anywhere on the polygon's edges, with its distance.
+ *
+ * Used to snap the ends of a reference measurement onto the traced outline. Measuring
+ * "across the board here" wants to land on the edge itself; a few pixels inside or out
+ * is a scale error that quietly propagates into every dimension on the template.
+ */
+export function nearestPointOnPoly(poly: Poly, p: Pt): { point: Pt; dist: number } | null {
+  if (poly.length < 2) return null;
+  let best: Pt = poly[0];
+  let bestD2 = Infinity;
+
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const ax = poly[j].x;
+    const ay = poly[j].y;
+    const dx = poly[i].x - ax;
+    const dy = poly[i].y - ay;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 > 0 ? ((p.x - ax) * dx + (p.y - ay) * dy) / len2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const qx = ax + t * dx;
+    const qy = ay + t * dy;
+    const d2 = (p.x - qx) * (p.x - qx) + (p.y - qy) * (p.y - qy);
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      best = { x: qx, y: qy };
+    }
+  }
+  return { point: best, dist: Math.sqrt(bestD2) };
+}
+
+/** The four corners of a rectangle, clockwise from the top left. */
+export function rectToPoly(r: Rect): Poly {
+  return [
+    { x: r.x, y: r.y },
+    { x: r.x + r.w, y: r.y },
+    { x: r.x + r.w, y: r.y + r.h },
+    { x: r.x, y: r.y + r.h },
+  ];
+}
+
+/**
+ * Scanline-fill a closed polygon into a 0/1 mask of the given raster size.
+ *
+ * Used to turn a hand-drawn region into something the mask pipeline can work with —
+ * either as the selection itself, or as the fence the magic wand is not allowed to
+ * escape. Samples at pixel centres with the even-odd rule, which matches
+ * `pointInPoly` so the two never disagree about a borderline pixel.
+ */
+export function rasterisePoly(poly: Poly, w: number, h: number): Uint8Array {
+  const mask = new Uint8Array(w * h);
+  if (poly.length < 3) return mask;
+
+  const b = bbox(poly);
+  const y0 = Math.max(0, Math.floor(b.y));
+  const y1 = Math.min(h - 1, Math.ceil(b.y + b.h));
+  const xs: number[] = [];
+
+  for (let y = y0; y <= y1; y++) {
+    const cy = y + 0.5;
+    xs.length = 0;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const yi = poly[i].y;
+      const yj = poly[j].y;
+      if (yi > cy === yj > cy) continue;
+      xs.push(poly[i].x + ((cy - yi) / (yj - yi)) * (poly[j].x - poly[i].x));
+    }
+    if (xs.length < 2) continue;
+    xs.sort((a, c) => a - c);
+    const row = y * w;
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const from = Math.max(0, Math.ceil(xs[k] - 0.5));
+      const to = Math.min(w - 1, Math.floor(xs[k + 1] - 0.5));
+      for (let x = from; x <= to; x++) mask[row + x] = 1;
+    }
+  }
+  return mask;
+}
+
 export function polyToPathData(poly: Poly, dp = 3): string {
   if (!poly.length) return '';
   const f = (n: number) => Number(n.toFixed(dp)).toString();
