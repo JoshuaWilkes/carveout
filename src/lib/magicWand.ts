@@ -14,6 +14,12 @@ export interface WandOptions {
   tolerance: number;
   /** Restrict the fill to pixels reachable from the seed. Off selects every similar pixel. */
   contiguous: boolean;
+  /**
+   * Optional fence: only pixels set in this mask may be selected. This is what makes a
+   * hand-drawn region useful — the user rules out the clutter round the workpiece once,
+   * and every subsequent fill is physically unable to leak into it.
+   */
+  limit?: Uint8Array | null;
 }
 
 /**
@@ -112,7 +118,10 @@ export function floodSelect(
   const refs = referenceColours(data, w, h, seeds, threshold);
   if (!refs.length) return mask;
 
+  const limit = opts.limit ?? null;
+
   const similar = (idx: number) => {
+    if (limit && !limit[idx]) return false;
     const p = idx * 4;
     const r = data[p];
     const g = data[p + 1];
@@ -218,52 +227,112 @@ export function fillHoles(mask: Uint8Array, w: number, h: number): Uint8Array {
   return out;
 }
 
-/** Keep only the largest 4-connected region. Kills specks picked up by a loose tolerance. */
-export function largestComponent(mask: Uint8Array, w: number, h: number): Uint8Array {
+interface Components {
+  label: Int32Array;
+  size: number[];
+  /** Whether each component has a pixel on the image border. */
+  touchesEdge: boolean[];
+}
+
+/** Label every 4-connected region of the mask, recording size and whether it reaches the frame edge. */
+function components(mask: Uint8Array, w: number, h: number): Components {
   const label = new Int32Array(w * h).fill(-1);
-  let best = -1;
-  let bestSize = 0;
-  let current = 0;
+  const size: number[] = [];
+  const touchesEdge: boolean[] = [];
   const stack: number[] = [];
 
   for (let start = 0; start < mask.length; start++) {
     if (!mask[start] || label[start] !== -1) continue;
-    let size = 0;
+    const id = size.length;
+    let count = 0;
+    let edge = false;
     stack.push(start);
-    label[start] = current;
+    label[start] = id;
     while (stack.length) {
       const i = stack.pop()!;
-      size++;
+      count++;
       const x = i % w;
       const y = (i / w) | 0;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) edge = true;
       if (x > 0 && mask[i - 1] && label[i - 1] === -1) {
-        label[i - 1] = current;
+        label[i - 1] = id;
         stack.push(i - 1);
       }
       if (x < w - 1 && mask[i + 1] && label[i + 1] === -1) {
-        label[i + 1] = current;
+        label[i + 1] = id;
         stack.push(i + 1);
       }
       if (y > 0 && mask[i - w] && label[i - w] === -1) {
-        label[i - w] = current;
+        label[i - w] = id;
         stack.push(i - w);
       }
       if (y < h - 1 && mask[i + w] && label[i + w] === -1) {
-        label[i + w] = current;
+        label[i + w] = id;
         stack.push(i + w);
       }
     }
-    if (size > bestSize) {
-      bestSize = size;
-      best = current;
-    }
-    current++;
+    size.push(count);
+    touchesEdge.push(edge);
   }
+  return { label, size, touchesEdge };
+}
 
-  const out = new Uint8Array(w * h);
-  if (best < 0) return out;
-  for (let i = 0; i < out.length; i++) out[i] = label[i] === best ? 1 : 0;
+function keepComponent(label: Int32Array, id: number): Uint8Array {
+  const out = new Uint8Array(label.length);
+  if (id < 0) return out;
+  for (let i = 0; i < out.length; i++) out[i] = label[i] === id ? 1 : 0;
   return out;
+}
+
+/** Keep only the largest 4-connected region. Kills specks picked up by a loose tolerance. */
+export function largestComponent(mask: Uint8Array, w: number, h: number): Uint8Array {
+  const { label, size } = components(mask, w, h);
+  let best = -1;
+  let bestSize = 0;
+  for (let id = 0; id < size.length; id++) {
+    if (size[id] > bestSize) {
+      bestSize = size[id];
+      best = id;
+    }
+  }
+  return keepComponent(label, best);
+}
+
+/**
+ * Keep the largest region that does not touch the frame edge, falling back to the
+ * largest region overall.
+ *
+ * This is the single most useful piece of knowledge about a workpiece photo: the piece
+ * is framed, so it sits clear of all four edges, while every distraction that ruins an
+ * automatic selection — the far side of the bench, a hand, a tool laid down beside it,
+ * the floor beyond the table — runs off the side of the shot. Preferring an interior
+ * blob picks the board out of a cluttered desk where "largest" alone picks the desk.
+ *
+ * The floor matters. Nobody photographs a workpiece so that it occupies one percent of
+ * the shot, so anything smaller is a pen or a screw head that happens to be lying clear
+ * of the edges — and handing that back as the outline is worse than admitting the
+ * colour split failed and returning the big blob for the user to correct.
+ */
+const MIN_INTERIOR_FRACTION = 0.01;
+
+export function largestInteriorComponent(mask: Uint8Array, w: number, h: number): Uint8Array {
+  const { label, size, touchesEdge } = components(mask, w, h);
+  const floor = w * h * MIN_INTERIOR_FRACTION;
+  let best = -1;
+  let bestSize = 0;
+  let fallback = -1;
+  let fallbackSize = 0;
+  for (let id = 0; id < size.length; id++) {
+    if (size[id] > fallbackSize) {
+      fallbackSize = size[id];
+      fallback = id;
+    }
+    if (!touchesEdge[id] && size[id] >= floor && size[id] > bestSize) {
+      bestSize = size[id];
+      best = id;
+    }
+  }
+  return keepComponent(label, best >= 0 ? best : fallback);
 }
 
 export function invertMask(mask: Uint8Array): Uint8Array {
@@ -319,13 +388,40 @@ export function cleanupMask(
  * background, and returns the inverse. Works because a photo of a workpiece is
  * nearly always the piece against a contrasting surface, framed with a bit of
  * that surface visible all the way round.
+ *
+ * Pass `limit` — a rasterised hand-drawn region — to run the same idea inside a box or
+ * lasso the user has drawn instead of the whole frame. On a cluttered bench that is the
+ * difference between the outline finding the timber and the outline finding the desk:
+ * the ring is then sampled just inside the drawn shape, so "background" means the few
+ * millimetres of bench visible around the piece rather than everything in the photo.
  */
 export function detectBoard(
   data: Uint8ClampedArray,
   w: number,
   h: number,
   tolerance: number,
+  limit?: Uint8Array | null,
 ): Uint8Array {
+  const seeds = limit ? insideEdgeSeeds(limit, w, h) : frameSeeds(w, h);
+  if (!seeds.length) return limit ? limit.slice() : new Uint8Array(w * h);
+
+  const background = floodSelect(data, w, h, seeds, { tolerance, contiguous: true, limit });
+  let board = invertMask(background);
+  if (limit) for (let i = 0; i < board.length; i++) board[i] = board[i] && limit[i] ? 1 : 0;
+  board = fillHoles(board, w, h);
+  // Inside a drawn region the piece is expected to run right up to the fence, so the
+  // interior-only preference would throw the whole thing away. Only apply it full-frame.
+  const picked = limit ? largestComponent(board, w, h) : largestInteriorComponent(board, w, h);
+
+  // A region drawn tight to the piece leaves no bench for the ring to sample, so
+  // "background" comes back as the timber itself and the snap collapses to nothing.
+  // Handing back the drawn shape is the honest answer there: it is what the user traced.
+  if (limit && maskCount(picked) < maskCount(limit) * 0.05) return limit.slice();
+  return picked;
+}
+
+/** A ring of seeds just inside the image border. */
+function frameSeeds(w: number, h: number): Array<{ x: number; y: number }> {
   const inset = Math.max(1, Math.round(Math.min(w, h) * 0.01));
   const seeds: Array<{ x: number; y: number }> = [];
   const steps = 12;
@@ -336,8 +432,48 @@ export function detectBoard(
     seeds.push({ x: inset, y: inset + t * (h - 2 * inset) });
     seeds.push({ x: w - 1 - inset, y: inset + t * (h - 2 * inset) });
   }
+  return seeds;
+}
 
-  const background = floodSelect(data, w, h, seeds, { tolerance, contiguous: true });
-  const board = invertMask(background);
-  return cleanupMask(board, w, h, { feather: 0, fillHoles: true, largestOnly: true });
+/**
+ * Seeds spread evenly around the inside edge of a mask.
+ *
+ * The seeds have to follow the shape the user drew, not its bounding box. A freehand
+ * loop is wavy, so most of its bounding-box ring falls outside the loop — and since the
+ * loop also fences the fill in, every one of those seeds is rejected and the fill never
+ * starts at all. Walking the mask's own inner boundary keeps every seed legal whatever
+ * shape was drawn, and collapses to the same ring a dragged rectangle would give.
+ */
+function insideEdgeSeeds(
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  count = 48,
+): Array<{ x: number; y: number }> {
+  const edge: number[] = [];
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const i = row + x;
+      if (!mask[i]) continue;
+      const open =
+        x === 0 ||
+        y === 0 ||
+        x === w - 1 ||
+        y === h - 1 ||
+        !mask[i - 1] ||
+        !mask[i + 1] ||
+        !mask[i - w] ||
+        !mask[i + w];
+      if (open) edge.push(i);
+    }
+  }
+  if (!edge.length) return [];
+
+  const seeds: Array<{ x: number; y: number }> = [];
+  const stride = Math.max(1, Math.floor(edge.length / count));
+  for (let k = 0; k < edge.length; k += stride) {
+    seeds.push({ x: edge[k] % w, y: (edge[k] / w) | 0 });
+  }
+  return seeds;
 }
