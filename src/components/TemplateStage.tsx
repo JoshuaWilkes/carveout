@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildAllTiles, pageStyle, type PrintSettings } from '../lib/print';
 import { downloadBlob, downloadText, slugify } from '../lib/storage';
+import { buildGuides } from '../lib/guides';
 import {
   markingSchedule,
   scheduleToCsv,
   type BuiltTemplate,
+  type TemplateSettings,
 } from '../lib/template';
 import type { Layout } from '../lib/textLayout';
 import { formatLength, type Unit } from '../lib/units';
 import type { Rect } from '../lib/geometry';
+import MeasureOverlay from './MeasureOverlay';
 import { Button, Segmented } from './ui';
 
 const PX_PER_MM = 96 / 25.4;
@@ -17,6 +20,9 @@ interface Props {
   built: BuiltTemplate;
   layout: Layout | null;
   textBox: Rect;
+  widthMm: number;
+  heightMm: number;
+  template: TemplateSettings;
   unit: Unit;
   fractional: boolean;
   denom: number;
@@ -28,6 +34,9 @@ export default function TemplateStage({
   built,
   layout,
   textBox,
+  widthMm,
+  heightMm,
+  template,
   unit,
   fractional,
   denom,
@@ -37,6 +46,7 @@ export default function TemplateStage({
   const [zoom, setZoom] = useState(1);
   const [fit, setFit] = useState(true);
   const [view, setView] = useState<'sheet' | 'pages'>('sheet');
+  const [measure, setMeasure] = useState(true);
   const [prepared, setPrepared] = useState(false);
   const [printRequested, setPrintRequested] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -44,6 +54,10 @@ export default function TemplateStage({
   const fmt = (mm: number) => formatLength(mm, unit, { fractional, denom });
   const { plan, tiles } = useMemo(() => buildAllTiles(built, print), [built, print]);
   const schedule = useMemo(() => markingSchedule(layout, textBox), [layout, textBox]);
+  const guides = useMemo(
+    () => buildGuides({ widthMm, heightMm, textBox, layout, settings: template }),
+    [widthMm, heightMm, textBox, layout, template],
+  );
 
   /* --- fit-to-pane zoom ---------------------------------------------------- */
   useEffect(() => {
@@ -134,6 +148,14 @@ export default function TemplateStage({
             { value: 'pages', label: `Printed pages (${plan.rows * plan.cols})` },
           ]}
         />
+        <button
+          className={measure && view === 'sheet' ? 'chip active' : 'chip'}
+          onClick={() => setMeasure((m) => !m)}
+          disabled={view !== 'sheet'}
+          title="Hover the sheet to measure between lines; click to pin a reading"
+        >
+          Measure
+        </button>
         <div className="spacer" />
         <div className="zoom">
           <button className={fit ? 'chip active' : 'chip'} onClick={() => setFit(true)}>
@@ -184,11 +206,22 @@ export default function TemplateStage({
 
       <div className="template-scroll" ref={wrapRef}>
         {view === 'sheet' ? (
-          <div
-            className="sheet"
-            style={{ width: sheetWidth }}
-            dangerouslySetInnerHTML={{ __html: built.svg }}
-          />
+          <div className="sheet" style={{ width: sheetWidth }}>
+            <div dangerouslySetInnerHTML={{ __html: built.svg }} />
+            {measure && (
+              <MeasureOverlay
+                guides={guides}
+                originX={built.originX}
+                originY={built.originY}
+                sheetW={built.totalWidth}
+                sheetH={built.totalHeight}
+                boardW={widthMm}
+                boardH={heightMm}
+                scale={PX_PER_MM * zoom}
+                fmt={fmt}
+              />
+            )}
+          </div>
         ) : (
           <div className="page-grid" style={{ gridTemplateColumns: `repeat(${plan.cols}, auto)` }}>
             {tiles.map((t, i) => (

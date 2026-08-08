@@ -1081,6 +1081,60 @@ textarea {
   background: #fff;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
   flex: none;
+  position: relative;
+}
+
+/* --- hover measurement ----------------------------------------------------- */
+
+.sheet svg.measure-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.sheet svg.measure-overlay.pinned {
+  cursor: default;
+}
+
+.mo-guide {
+  stroke: #2f7fd1;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.55;
+}
+
+.mo-guide.strong {
+  stroke: #f0562d;
+  stroke-width: 1.4;
+  stroke-dasharray: none;
+  opacity: 0.9;
+}
+
+.mo-arrow {
+  stroke: #f0562d;
+  stroke-width: 1.4;
+}
+
+.mo-tick {
+  stroke: #f0562d;
+  stroke-width: 1.4;
+}
+
+.mo-chip rect {
+  fill: #f0562d;
+}
+
+.mo-chip.name rect {
+  fill: #14304d;
+}
+
+.mo-chip text {
+  fill: #fff;
+  font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .page-grid {

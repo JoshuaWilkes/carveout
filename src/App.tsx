@@ -752,6 +752,9 @@ export default function App() {
               built={built}
               layout={layout}
               textBox={textBox}
+              widthMm={dims.widthMm}
+              heightMm={dims.heightMm}
+              template={doc.template}
               unit={doc.unit}
               fractional={doc.template.fractional}
               denom={doc.template.denom}
