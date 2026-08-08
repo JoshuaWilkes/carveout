@@ -1,19 +1,72 @@
-import { bbox, centroid, type Poly, type Rect } from './geometry';
+import { bbox, centroid, type Poly, type Pt, type Rect } from './geometry';
 
 /**
  * Works out where the lettering is allowed to live.
  *
- * A word processor is handed a rectangle. A workpiece is not a rectangle, so the
- * app finds the largest axis-aligned rectangle that fits inside the traced outline
- * once a safety margin has been held back from the edge. Everything downstream —
- * wrapping, justification, fitting — then behaves exactly like a text box, because
- * by that point it is one.
+ * A word processor is handed a rectangle. A workpiece is not a rectangle, so the app
+ * finds a rectangle that fits inside the traced outline once the margins have been held
+ * back from the edge. Everything downstream — wrapping, justification, fitting — then
+ * behaves exactly like a text box, because by that point it is one.
+ *
+ * The search space is built once and shared: `computeTextBox` picks a rectangle out of
+ * it, and the interactive box tests candidate positions against the same grid while the
+ * user drags. One definition of "allowed", so what the automatic placement produces and
+ * what a hand-placed box is permitted to do can never disagree.
  */
+
+/** Clear space held back from the outline on each side, in mm. */
+export interface Margins {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export const uniformMargins = (mm: number): Margins => ({
+  top: mm,
+  right: mm,
+  bottom: mm,
+  left: mm,
+});
+
+/** How the automatic search chooses between the rectangles that fit. */
+export type TextBoxFit = 'area' | 'widest' | 'tallest';
+
+export type TextBoxMode = 'auto' | 'bbox' | 'manual';
+
+/**
+ * Cells across the long axis of the workpiece.
+ *
+ * Sets how accurately a margin can be honoured: on a 600 mm board this is a little over
+ * a millimetre per cell, and since every test is "is there at least this much clearance"
+ * the error is always on the safe side. Queries are answered from a prefix sum, so the
+ * only cost of the finer grid is building it.
+ */
+const GRID = 360;
+
+/* --------------------------------------------------------------------------
+ * The search space
+ * ------------------------------------------------------------------------ */
+
+export interface TextBoxSpace {
+  origin: Pt;
+  cell: number;
+  cols: number;
+  rows: number;
+  /** Bounding box of the outline, in mm. */
+  outer: Rect;
+  /** 1 where a cell of the text box may sit, honouring every margin. */
+  allowed: Uint8Array;
+  /** True distance from the outline, in mm, per cell. Zero outside. */
+  clearance: Float32Array;
+  /** Summed-area table over `allowed`, giving O(1) rectangle tests while dragging. */
+  sum: Int32Array;
+}
 
 /** Rasterise a polygon into a boolean grid using an even-odd scanline fill. */
 function rasterise(
   poly: Poly,
-  origin: { x: number; y: number },
+  origin: Pt,
   cell: number,
   cols: number,
   rows: number,
@@ -81,27 +134,190 @@ function insideDistance(grid: Uint8Array, cols: number, rows: number): Float32Ar
   return d;
 }
 
+/**
+ * Clearance in one direction, in mm: how far you can travel from a cell before leaving
+ * the shape.
+ *
+ * Per-side margins need this rather than the chamfer distance above. "50 mm off the left
+ * edge" is a statement about horizontal space, and on a live-edged board the true
+ * distance to the outline and the distance straight out to the left are not the same
+ * number — a steeply raked edge is much further away sideways than it is square-on.
+ * Both get used: the directional field enforces each side's own figure, the chamfer
+ * field stops a corner creeping up on a diagonal edge.
+ */
+function directionalDistance(
+  grid: Uint8Array,
+  cols: number,
+  rows: number,
+  cell: number,
+  dir: 'left' | 'right' | 'up' | 'down',
+): Float32Array {
+  const d = new Float32Array(cols * rows);
+  const step = (i: number, prev: number) => (grid[i] ? prev + cell : 0);
+
+  if (dir === 'left' || dir === 'right') {
+    for (let r = 0; r < rows; r++) {
+      const row = r * cols;
+      if (dir === 'left') {
+        let prev = 0;
+        for (let c = 0; c < cols; c++) prev = d[row + c] = step(row + c, prev);
+      } else {
+        let prev = 0;
+        for (let c = cols - 1; c >= 0; c--) prev = d[row + c] = step(row + c, prev);
+      }
+    }
+    return d;
+  }
+
+  for (let c = 0; c < cols; c++) {
+    if (dir === 'up') {
+      let prev = 0;
+      for (let r = 0; r < rows; r++) prev = d[r * cols + c] = step(r * cols + c, prev);
+    } else {
+      let prev = 0;
+      for (let r = rows - 1; r >= 0; r--) prev = d[r * cols + c] = step(r * cols + c, prev);
+    }
+  }
+  return d;
+}
+
+export function buildTextBoxSpace(poly: Poly, margins: Margins): TextBoxSpace | null {
+  if (poly.length < 3) return null;
+  const outer = bbox(poly);
+  const cell = Math.max(outer.w, outer.h) / GRID;
+  if (!isFinite(cell) || cell <= 0) return null;
+
+  const cols = Math.max(4, Math.ceil(outer.w / cell));
+  const rows = Math.max(4, Math.ceil(outer.h / cell));
+  const origin = { x: outer.x, y: outer.y };
+
+  const inside = rasterise(poly, origin, cell, cols, rows);
+  const clearanceCells = insideDistance(inside, cols, rows);
+  const clearance = new Float32Array(cols * rows);
+  for (let i = 0; i < clearance.length; i++) clearance[i] = clearanceCells[i] * cell;
+
+  const left = directionalDistance(inside, cols, rows, cell, 'left');
+  const right = directionalDistance(inside, cols, rows, cell, 'right');
+  const up = directionalDistance(inside, cols, rows, cell, 'up');
+  const down = directionalDistance(inside, cols, rows, cell, 'down');
+
+  // The chamfer floor is the smallest of the four figures, so it never contradicts a
+  // side the user has deliberately set to zero — it only catches the diagonal case.
+  const floor = Math.min(margins.left, margins.right, margins.top, margins.bottom);
+
+  const allowed = new Uint8Array(cols * rows);
+  for (let i = 0; i < allowed.length; i++) {
+    allowed[i] =
+      inside[i] &&
+      clearance[i] >= floor &&
+      left[i] >= margins.left &&
+      right[i] >= margins.right &&
+      up[i] >= margins.top &&
+      down[i] >= margins.bottom
+        ? 1
+        : 0;
+  }
+
+  const sum = new Int32Array((cols + 1) * (rows + 1));
+  for (let r = 0; r < rows; r++) {
+    let rowRun = 0;
+    for (let c = 0; c < cols; c++) {
+      rowRun += allowed[r * cols + c];
+      sum[(r + 1) * (cols + 1) + c + 1] = sum[r * (cols + 1) + c + 1] + rowRun;
+    }
+  }
+
+  return { origin, cell, cols, rows, outer, allowed, clearance, sum };
+}
+
+/* --------------------------------------------------------------------------
+ * Queries against the space
+ * ------------------------------------------------------------------------ */
+
+/** The half-open grid range a millimetre rectangle covers. */
+function cellRange(space: TextBoxSpace, rect: Rect) {
+  const { origin, cell, cols, rows } = space;
+  const c0 = Math.max(0, Math.floor((rect.x - origin.x) / cell));
+  const r0 = Math.max(0, Math.floor((rect.y - origin.y) / cell));
+  const c1 = Math.min(cols - 1, Math.ceil((rect.x + rect.w - origin.x) / cell) - 1);
+  const r1 = Math.min(rows - 1, Math.ceil((rect.y + rect.h - origin.y) / cell) - 1);
+  return { c0, r0, c1, r1 };
+}
+
+/** Does every cell the rectangle touches have the clearance the margins ask for? */
+export function rectFits(space: TextBoxSpace, rect: Rect): boolean {
+  if (rect.w <= 0 || rect.h <= 0) return false;
+  // A rectangle poking outside the outline's own bounding box can never fit.
+  const { outer } = space;
+  const eps = space.cell * 0.5;
+  if (
+    rect.x < outer.x - eps ||
+    rect.y < outer.y - eps ||
+    rect.x + rect.w > outer.x + outer.w + eps ||
+    rect.y + rect.h > outer.y + outer.h + eps
+  ) {
+    return false;
+  }
+
+  const { c0, r0, c1, r1 } = cellRange(space, rect);
+  if (c1 < c0 || r1 < r0) return false;
+  const stride = space.cols + 1;
+  const total =
+    space.sum[(r1 + 1) * stride + c1 + 1] -
+    space.sum[r0 * stride + c1 + 1] -
+    space.sum[(r1 + 1) * stride + c0] +
+    space.sum[r0 * stride + c0];
+  return total === (c1 - c0 + 1) * (r1 - r0 + 1);
+}
+
+/**
+ * Smallest true distance from the rectangle's edge to the outline, in mm.
+ *
+ * Only the boundary is walked. Any interior cell is already known to clear the smallest
+ * of the four margins — that is what `rectFits` guarantees — so the tightest spot on a
+ * box that fits is always on its edge.
+ */
+export function rectClearance(space: TextBoxSpace, rect: Rect): number {
+  const { c0, r0, c1, r1 } = cellRange(space, rect);
+  if (c1 < c0 || r1 < r0) return 0;
+  let min = Infinity;
+  const at = (c: number, r: number) => {
+    const v = space.clearance[r * space.cols + c];
+    if (v < min) min = v;
+  };
+  for (let c = c0; c <= c1; c++) {
+    at(c, r0);
+    at(c, r1);
+  }
+  for (let r = r0; r <= r1; r++) {
+    at(c0, r);
+    at(c1, r);
+  }
+  return min === Infinity ? 0 : min;
+}
+
+/* --------------------------------------------------------------------------
+ * Automatic placement
+ * ------------------------------------------------------------------------ */
+
 interface GridRect {
   c0: number;
   r0: number;
   c1: number;
   r1: number;
-  area: number;
 }
 
 /**
- * Largest all-ones axis-aligned rectangle, via the classic
+ * Every maximal all-ones axis-aligned rectangle, via the classic
  * largest-rectangle-in-a-histogram sweep over each row.
  *
- * Rather than keeping only the single best, it keeps every rectangle within
- * `keepRatio` of the best area and later picks the one best centred on the shape.
- * Without that, a symmetric board can end up with its text box arbitrarily jammed
- * against one edge simply because of floating-point tie-breaking.
+ * All of them are kept rather than only the biggest, because "biggest" depends on the
+ * question being asked: the widest rectangle on a live-edged slab is routinely not the
+ * one with the largest area, and for lettering the width is usually what matters.
  */
-function largestRects(grid: Uint8Array, cols: number, rows: number, keepRatio = 0.92): GridRect[] {
+function allRects(grid: Uint8Array, cols: number, rows: number): GridRect[] {
   const heights = new Int32Array(cols);
   const stack: number[] = [];
-  let best = 0;
   const found: GridRect[] = [];
 
   for (let r = 0; r < rows; r++) {
@@ -114,97 +330,160 @@ function largestRects(grid: Uint8Array, cols: number, rows: number, keepRatio = 
         const top = stack.pop()!;
         const height = heights[top];
         const left = stack.length ? stack[stack.length - 1] + 1 : 0;
-        const width = c - left;
-        const a = width * height;
-        if (height > 0 && a >= best * keepRatio) {
-          if (a > best) best = a;
-          found.push({ c0: left, r0: r - height + 1, c1: c - 1, r1: r, area: a });
+        if (height > 0 && c - left > 0) {
+          found.push({ c0: left, r0: r - height + 1, c1: c - 1, r1: r });
         }
       }
       stack.push(c);
     }
   }
-
-  return found.filter((f) => f.area >= best * keepRatio);
+  return found;
 }
 
-export type TextBoxMode = 'auto' | 'bbox' | 'manual';
+const rectW = (r: GridRect) => r.c1 - r.c0 + 1;
+const rectH = (r: GridRect) => r.r1 - r.r0 + 1;
+
+/**
+ * How much of the balanced box's other dimension a lopsided rule must keep.
+ *
+ * Without this, "tallest" means the tallest rectangle that fits anywhere, which on a
+ * live-edged slab is a one-column strip through the deepest point — correct by the
+ * letter of the objective and useless for lettering. Holding the other dimension to
+ * half of what the largest-area box managed keeps the answer recognisably a text box:
+ * "the tallest box that is still a sensible width", which is what asking for the
+ * tallest box actually means.
+ */
+const SECONDARY_FLOOR = 0.5;
+
+const centreScore = (r: GridRect, space: TextBoxSpace, on: Pt) => {
+  const mx = space.origin.x + ((r.c0 + r.c1 + 1) / 2) * space.cell;
+  const my = space.origin.y + ((r.r0 + r.r1 + 1) / 2) * space.cell;
+  return (mx - on.x) ** 2 + (my - on.y) ** 2;
+};
+
+const bestBy = <T,>(items: T[], score: (t: T) => number): T =>
+  items.reduce((a, b) => (score(b) < score(a) ? b : a));
+
+/**
+ * Choose between the rectangles that fit.
+ *
+ * Near-ties are kept and settled on centring, rather than taken in whatever order the
+ * sweep happened to emit them. Without that a symmetric board ends up with its text box
+ * jammed against one edge purely on floating-point tie-breaking, which looks like a bug
+ * even though the dimensions are right.
+ */
+function pickRect(cands: GridRect[], fit: TextBoxFit, centreOn: Pt, space: TextBoxSpace): GridRect {
+  const area = (r: GridRect) => rectW(r) * rectH(r);
+
+  // The largest-area rectangle is computed whatever the rule, because it is the
+  // reference the lopsided rules are held against.
+  let bestArea = 0;
+  for (const r of cands) bestArea = Math.max(bestArea, area(r));
+  // Only near-exact ties are settled on centring. A wider band was tempting — it
+  // centres more boxes — but it lets "largest" hand back visibly less room than
+  // "widest" does, which reads as a bug whatever the reasoning behind it.
+  const balanced = bestBy(
+    cands.filter((r) => area(r) >= bestArea * 0.995),
+    (r) => centreScore(r, space, centreOn),
+  );
+
+  if (fit === 'area') return balanced;
+
+  const primary = fit === 'widest' ? rectW : rectH;
+  const secondary = fit === 'widest' ? rectH : rectW;
+  const floor = secondary(balanced) * SECONDARY_FLOOR;
+
+  const usable = cands.filter((r) => secondary(r) >= floor);
+  if (!usable.length) return balanced;
+
+  let bestPrimary = 0;
+  for (const r of usable) bestPrimary = Math.max(bestPrimary, primary(r));
+  // The headline dimension is held almost exactly — it is the thing that was asked for.
+  const round1 = usable.filter((r) => primary(r) >= bestPrimary * 0.999);
+
+  let bestSecondary = 0;
+  for (const r of round1) bestSecondary = Math.max(bestSecondary, secondary(r));
+  const round2 = round1.filter((r) => secondary(r) >= bestSecondary * 0.98);
+
+  return bestBy(round2, (r) => centreScore(r, space, centreOn));
+}
+
+const toRect = (g: GridRect, space: TextBoxSpace): Rect => ({
+  x: space.origin.x + g.c0 * space.cell,
+  y: space.origin.y + g.r0 * space.cell,
+  w: rectW(g) * space.cell,
+  h: rectH(g) * space.cell,
+});
+
+const insetRect = (r: Rect, m: Margins): Rect => ({
+  x: r.x + m.left,
+  y: r.y + m.top,
+  w: Math.max(1, r.w - m.left - m.right),
+  h: Math.max(1, r.h - m.top - m.bottom),
+});
+
+/**
+ * A hand-placed box is stored as fractions of the workpiece, not millimetres.
+ *
+ * The reference measurement that sets the real size is the figure most likely to be
+ * corrected after the fact, and a box pinned in absolute millimetres would sit still
+ * while the piece resized underneath it. Fractions keep the layout you arranged.
+ */
+export const manualToRect = (f: Rect, outer: Rect): Rect => ({
+  x: outer.x + f.x * outer.w,
+  y: outer.y + f.y * outer.h,
+  w: f.w * outer.w,
+  h: f.h * outer.h,
+});
+
+export const rectToManual = (r: Rect, outer: Rect): Rect => ({
+  x: outer.w > 0 ? (r.x - outer.x) / outer.w : 0,
+  y: outer.h > 0 ? (r.y - outer.y) / outer.h : 0,
+  w: outer.w > 0 ? r.w / outer.w : 1,
+  h: outer.h > 0 ? r.h / outer.h : 1,
+});
 
 export interface TextBoxRequest {
   poly: Poly;
   mode: TextBoxMode;
-  /** Clear space held back from the outline, in mm. */
-  marginMm: number;
-  /** Used when mode is 'manual'; in mm, board coordinates. */
-  manual?: Rect;
+  margins: Margins;
+  fit: TextBoxFit;
+  /** Used when mode is 'manual'; fractions of the workpiece bounding box. */
+  manual?: Rect | null;
+  /** Prebuilt space, when the caller already has one for these margins. */
+  space?: TextBoxSpace | null;
 }
 
 export interface TextBoxResult {
   rect: Rect;
-  /** True when the auto search couldn't find any room and we fell back. */
+  /** True when the search couldn't find any room and we fell back. */
   degraded: boolean;
+  /** True when a hand-placed box breaks out of the outline or its margins. */
+  outside: boolean;
 }
-
-const insetRect = (r: Rect, m: number): Rect => ({
-  x: r.x + m,
-  y: r.y + m,
-  w: Math.max(1, r.w - 2 * m),
-  h: Math.max(1, r.h - 2 * m),
-});
 
 export function computeTextBox(req: TextBoxRequest): TextBoxResult {
   const outer = bbox(req.poly);
 
   if (req.mode === 'manual' && req.manual) {
-    return { rect: req.manual, degraded: false };
+    const rect = manualToRect(req.manual, outer);
+    const space = req.space ?? buildTextBoxSpace(req.poly, req.margins);
+    return { rect, degraded: false, outside: !!space && !rectFits(space, rect) };
   }
   if (req.mode === 'bbox' || req.poly.length < 3) {
-    return { rect: insetRect(outer, req.marginMm), degraded: false };
+    return { rect: insetRect(outer, req.margins), degraded: false, outside: false };
   }
 
-  // ~220 cells across the long axis: fine enough that the margin is accurate to a
-  // fraction of a millimetre on a typical board, cheap enough to recompute live.
-  const target = 220;
-  const cell = Math.max(outer.w, outer.h) / target;
-  if (!isFinite(cell) || cell <= 0) return { rect: insetRect(outer, req.marginMm), degraded: true };
-
-  const cols = Math.max(4, Math.ceil(outer.w / cell));
-  const rows = Math.max(4, Math.ceil(outer.h / cell));
-  const origin = { x: outer.x, y: outer.y };
-
-  const inside = rasterise(req.poly, origin, cell, cols, rows);
-  const dist = insideDistance(inside, cols, rows);
-
-  const marginCells = req.marginMm / cell;
-  const allowed = new Uint8Array(cols * rows);
-  for (let i = 0; i < allowed.length; i++) allowed[i] = dist[i] >= marginCells ? 1 : 0;
-
-  const candidates = largestRects(allowed, cols, rows);
-  if (!candidates.length) {
-    return { rect: insetRect(outer, req.marginMm), degraded: true };
+  const space = req.space ?? buildTextBoxSpace(req.poly, req.margins);
+  if (!space) {
+    return { rect: insetRect(outer, req.margins), degraded: true, outside: false };
   }
 
-  // Prefer the candidate whose centre sits closest to the shape's centre of area.
-  const cen = centroid(req.poly);
-  let bestRect = candidates[0];
-  let bestScore = Infinity;
-  for (const cand of candidates) {
-    const mx = origin.x + ((cand.c0 + cand.c1 + 1) / 2) * cell;
-    const my = origin.y + ((cand.r0 + cand.r1 + 1) / 2) * cell;
-    const score = (mx - cen.x) ** 2 + (my - cen.y) ** 2;
-    if (score < bestScore) {
-      bestScore = score;
-      bestRect = cand;
-    }
+  const cands = allRects(space.allowed, space.cols, space.rows);
+  if (!cands.length) {
+    return { rect: insetRect(outer, req.margins), degraded: true, outside: false };
   }
 
-  return {
-    rect: {
-      x: origin.x + bestRect.c0 * cell,
-      y: origin.y + bestRect.r0 * cell,
-      w: (bestRect.c1 - bestRect.c0 + 1) * cell,
-      h: (bestRect.r1 - bestRect.r0 + 1) * cell,
-    },
-    degraded: false,
-  };
+  const picked = pickRect(cands, req.fit, centroid(req.poly), space);
+  return { rect: toRect(picked, space), degraded: false, outside: false };
 }

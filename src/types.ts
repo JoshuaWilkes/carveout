@@ -3,7 +3,12 @@ import type { BoardShape, Poly, Pt, Rect } from './lib/geometry';
 import type { PrintSettings } from './lib/print';
 import type { TemplateSettings } from './lib/template';
 import type { TypographyOptions } from './lib/textLayout';
-import type { TextBoxMode } from './lib/textArea';
+import {
+  uniformMargins,
+  type Margins,
+  type TextBoxFit,
+  type TextBoxMode,
+} from './lib/textArea';
 import type { Unit } from './lib/units';
 
 export interface ImageRef {
@@ -102,15 +107,25 @@ export const defaultDimensions = (): Dimensions => ({
 
 export interface TextBoxSettings {
   mode: TextBoxMode;
-  /** Clear space held back from the outline, in mm. */
-  marginMm: number;
+  /** Clear space held back from the outline on each side, in mm. */
+  margins: Margins;
+  /** All four sides move together, so the common case stays a single number. */
+  linkedMargins: boolean;
+  /** How the automatic search chooses between the rectangles that fit. */
+  fit: TextBoxFit;
+  /** Hand-placed box, as fractions of the workpiece bounding box. */
   manual: Rect | null;
+  /** Hold a hand-placed box inside the outline and its margins. */
+  constrainToPiece: boolean;
 }
 
 export const defaultTextBox = (): TextBoxSettings => ({
   mode: 'auto',
-  marginMm: 15,
+  margins: uniformMargins(15),
+  linkedMargins: true,
+  fit: 'widest',
   manual: null,
+  constrainToPiece: true,
 });
 
 export interface Appearance {
