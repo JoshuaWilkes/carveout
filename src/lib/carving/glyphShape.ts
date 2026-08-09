@@ -26,8 +26,10 @@ import { flattenCommands, rasteriseOutlineMm, type GlyphRaster } from './raster'
  * Three things have to happen to get from a medial axis to a list of cuts:
  *
  *   1. The ridge is found by thinning the filled letter. Its height above the floor
- *      — the distance to the nearest edge — is the half-width of the stroke, which
- *      is also exactly the quantity that fixes the depth of a V cut.
+ *      — the distance to the nearest edge — is the half-width of the stroke, which is
+ *      also exactly the quantity that fixes the depth of a V cut. The ridge is where
+ *      the two walls meet, whether they were converged on from the edges or opened out
+ *      from a parting-tool groove.
  *   2. Branches are chained through junctions by continuity. The medial axis of an H
  *      breaks each upright into two pieces at the crossbar; a carver cuts each
  *      upright as one stroke, top to bottom, so the pieces are joined back up when

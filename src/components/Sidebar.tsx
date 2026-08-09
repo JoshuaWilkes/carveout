@@ -4,6 +4,7 @@ import type {
   LightParams,
   WoodOptions,
 } from "../lib/carveSurface";
+import { METHOD_LABEL, type CarveMethod } from "../lib/carving/technique";
 import { timberGroups, type Timber } from "../lib/carving/timber";
 import type { BoardShape } from "../lib/geometry";
 import { PAGE_SIZES, type PageSizeId, type PrintSettings } from "../lib/print";
@@ -804,6 +805,23 @@ export default function Sidebar(props: Props) {
               format={(v) =>
                 v === 0 ? "along the width" : v === 90 ? "up the height" : `${v}°`
               }
+            />
+          </Field>
+          <Field
+            label="How you cut the trench"
+            hint={
+              doc.carving.method === "vtool"
+                ? "The parting tool establishes the centre and the walls are opened out to the lines afterwards. Quicker and easier to keep straight, but the trench starts at the tool's own angle and a V tool tears where the grain reverses."
+                : "You work in from each drawn edge with a chisel and the two walls converge; the centre line is where they meet, not a line you cut along. This is what Roman capitals are normally cut with."
+            }
+          >
+            <Segmented
+              value={doc.carving.method}
+              onChange={(v: CarveMethod) => update.carving({ method: v })}
+              options={[
+                { value: "walls", label: "Chisel, edges in", title: METHOD_LABEL.walls },
+                { value: "vtool", label: "V tool first", title: METHOD_LABEL.vtool },
+              ]}
             />
           </Field>
           <Field label="Cut">

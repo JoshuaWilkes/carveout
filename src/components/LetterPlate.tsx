@@ -9,8 +9,11 @@ import type { CutRun, LetterPlan, PlannedCut } from '../lib/carving/carvePlan';
  * them in, which way to travel, where along a curve the direction has to change
  * because the stroke has turned through the grain, and where the deep spots are.
  *
- * The outline is still there — faint, underneath — because it is the line you cut to.
- * Everything drawn over it is about how you get there.
+ * The outline is still there — faint, underneath — because it is the line you cut to,
+ * or cut from. The line down the middle of each stroke is the mitre: the deepest part
+ * of the trench, and where the two walls meet. Working in from the edges with a chisel
+ * it is a target rather than a path; working with a parting tool it is the first cut.
+ * The guide says which reading applies, because the drawing is the same either way.
  */
 
 interface Props {

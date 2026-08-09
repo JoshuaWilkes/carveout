@@ -70,8 +70,9 @@ once your margin is held back from the edge, so lettering on a tapered or shaped
 board can't overhang it. _Full width_ uses the bounding box instead, which gives you
 more room if you're happy to judge the edges yourself.
 
-**5 · Carving.** Pick the timber and say which way its grain runs, then choose
-incised or raised, V-groove / round / flat bottom, tool angle and maximum depth.
+**5 · Carving.** Pick the timber, say which way its grain runs, and say how you cut
+the trench — in from each edge with a chisel, which is how Roman capitals are
+normally cut, or a parting tool down the centre first. Then choose incised or raised, V-groove / round / flat bottom, tool angle and maximum depth.
 These aren't decoration — the preview's geometry is computed from them, so a 60°
 V-bit really does cut deeper than a 90° one for the same stroke, and the guide's
 advice changes with the species you pick.
@@ -168,6 +169,24 @@ straight off the mask.
 
 The analysis runs in em units and is cached per typeface, so it survives any change
 of size, timber or tooling — the same bargain the layout engine makes.
+
+### The centre line means two different things
+
+An incised letter is a trench with two sloping walls meeting in a line down the
+middle of each stroke. Which is not the same as saying you cut along that line.
+
+Cut the usual way — chisel on the drawn edge, tilted towards the centre, slicing
+down and in from each side alternately — and the centre line is the *mitre*: the
+target the two walls converge on, which appears when they meet and is the proof
+they met evenly. Cut with a parting tool and the same line is the first thing you
+make, with the walls opened out to the edges afterwards. Same line, same depth,
+opposite order of operations, and different failure modes: the chisel method gives
+you the wall angle you designed for, the V tool gives you the angle it was ground
+to and tears wherever the grain reverses.
+
+The geometry is indifferent to which you choose, so the app computes one drawing and
+tells you which reading applies. The written process swaps its middle section to
+match, and the setting lives next to the timber.
 
 ### Where a curve changes direction is geometry, not lore
 

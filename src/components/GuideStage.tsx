@@ -2,12 +2,15 @@ import { useMemo, useState } from 'react';
 import type { Advice } from '../lib/carving/advice';
 import type { LetterPlan } from '../lib/carving/carvePlan';
 import {
+  CENTRELINE_MEANING,
   GAUGE_RADII_MM,
+  METHOD_SENTENCE,
   MISTAKES,
-  PROCESS,
+  processFor,
   SAFETY,
   SHARPENING,
   TOOLS,
+  type CarveMethod,
   type Stage,
 } from '../lib/carving/technique';
 import type { Timber } from '../lib/carving/timber';
@@ -30,6 +33,7 @@ interface Props {
   advice: Advice[];
   timber: Timber;
   grainDeg: number;
+  method: CarveMethod;
   fmt: (mm: number) => string;
   fontName: string;
   projectName: string;
@@ -163,7 +167,15 @@ function ArcGauge({ fmt, highlight }: { fmt: (mm: number) => string; highlight: 
   );
 }
 
-export default function GuideStage({ plans, advice, timber, grainDeg, fmt, fontName }: Props) {
+export default function GuideStage({
+  plans,
+  advice,
+  timber,
+  grainDeg,
+  method,
+  fmt,
+  fontName,
+}: Props) {
   const [view, setView] = useState<View>('letters');
   const [order, setOrder] = useState<'easy' | 'text'>('easy');
   const [detail, setDetail] = useState(true);
@@ -255,6 +267,10 @@ export default function GuideStage({ plans, advice, timber, grainDeg, fmt, fontN
                   <em>Grain</em>
                   <strong>{grainDeg === 0 ? 'along the width' : `${grainDeg}°`}</strong>
                 </div>
+                <div>
+                  <em>Method</em>
+                  <strong>{method === 'vtool' ? 'V tool first' : 'Walls from the edges'}</strong>
+                </div>
               </div>
               <AdviceList advice={advice} />
             </section>
@@ -266,6 +282,9 @@ export default function GuideStage({ plans, advice, timber, grainDeg, fmt, fontN
               <span className="key turn" /> change direction here &nbsp;
               <span className="key junction" /> deepest point &nbsp; · &nbsp; numbers give the order
               to cut in, arrows the way to travel
+            </p>
+            <p className="guide-legend method-note">
+              {METHOD_SENTENCE[method]}, so the line down each stroke is {CENTRELINE_MEANING[method]}.
             </p>
 
             <div className="plate-grid">
@@ -331,11 +350,12 @@ export default function GuideStage({ plans, advice, timber, grainDeg, fmt, fontN
         {view === 'process' && (
           <div className="guide-prose">
             <p className="guide-intro">
-              A V-incised letter in {timber.name.toLowerCase()}, cut by hand, with {fontName} as the
-              letterform. Work through it in order; the parts that depend on your particular design
-              are on the Letter by letter tab.
+              A V-incised letter in {timber.name.toLowerCase()}, cut by hand with {fontName} as the
+              letterform, working {method === 'vtool' ? 'with a parting tool' : 'in from the edges with a chisel'}.
+              Work through it in order; the parts that depend on your particular design are on the
+              Letter by letter tab. Change the method in the Carving panel and this changes with it.
             </p>
-            {PROCESS.map((stage) => (
+            {processFor(method).map((stage) => (
               <StageBlock key={stage.id} stage={stage} />
             ))}
           </div>

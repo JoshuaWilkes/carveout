@@ -35,7 +35,47 @@ export interface Stage {
   steps: Step[];
 }
 
-export const PROCESS: Stage[] = [
+/**
+ * The two ways of making the trench.
+ *
+ * These are genuinely different operations, not two descriptions of one, and the
+ * difference matters enough that the guide has to know which you are doing.
+ *
+ * 'walls' is the chisel method and the one taught for Roman capitals: you work in from
+ * each drawn edge, and the centre line is where the two sloping faces happen to meet.
+ * It is slower, it wants a sharper tool, and it gives you the wall angle you chose
+ * rather than the one your tool was ground to — which is why it is what serious
+ * lettercarving is cut with.
+ *
+ * 'vtool' runs a parting tool down the middle of the stroke first and opens the walls
+ * out to the lines afterwards. Quicker, much easier to keep straight, and a good way
+ * to get a first sign finished — but the trench starts at the tool's own included
+ * angle, and a V tool tears the moment it meets grain running the wrong way.
+ *
+ * The distinction changes what the centre line on a letter plate means: a target to
+ * converge on, or a path to run the tool down.
+ */
+export type CarveMethod = 'walls' | 'vtool';
+
+export const METHOD_LABEL: Record<CarveMethod, string> = {
+  walls: 'Chisel, working in from the edges',
+  vtool: 'V tool down the centre first',
+};
+
+/** How the guide refers to what you are doing, in a sentence. */
+export const METHOD_SENTENCE: Record<CarveMethod, string> = {
+  walls: 'You are working in from each drawn edge with a chisel',
+  vtool: 'You are running a parting tool down the centre first',
+};
+
+/** What the centre line drawn on a letter plate is, under each method. */
+export const CENTRELINE_MEANING: Record<CarveMethod, string> = {
+  walls:
+    'the mitre — where your two walls will meet, and the line to converge on rather than to cut along',
+  vtool: 'the groove to run the parting tool down before opening the walls out to the lines',
+};
+
+const STOCK_AND_SETOUT: Stage[] = [
   {
     id: 'stock',
     title: 'Prepare the board',
@@ -90,14 +130,16 @@ export const PROCESS: Stage[] = [
       },
     ],
   },
-  {
+];
+
+const CUTTING_WALLS: Stage = {
     id: 'cutting',
     title: 'Cut the letters',
     summary: 'The V-incised cut, in the order it is made.',
     steps: [
       {
         title: 'Understand what you are making',
-        body: 'An incised letter is a trench with two flat walls meeting in a line along its centre. That centre line is the deepest part and runs down the middle of the stroke; the walls rise from it to meet the face exactly on the drawn edges of the letter. You are not cutting the outline — you are cutting two sloping planes whose intersection is the middle of the stroke.',
+        body: 'An incised letter is a trench with two flat walls meeting in a line along its centre. That centre line is the deepest part and runs down the middle of the stroke; the walls rise from it to meet the face exactly on the drawn edges of the letter. You are not cutting the outline, and you are not cutting the centre line either — you are cutting two sloping planes, and those two lines are where they end up.',
       },
       {
         title: 'The depth is not yours to choose',
@@ -112,18 +154,18 @@ export const PROCESS: Stage[] = [
           'Do not stab deeper than the cut will finish, and never stab past a corner into an adjoining stroke. Both leave a mark in the finished face that cannot be removed.',
       },
       {
-        title: 'Take the centre out',
-        body: 'Two schools here, and both are respectable. With a V tool: run a shallow groove down the middle of the stroke first, freehand or against the drawn centre, then open the walls out to the lines with a chisel. Without one — which is how it is most often taught for Roman capitals — go straight to the walls with a chisel, taking the waste out in two or three passes from each side and letting the trench find its own depth as the walls approach each other.',
+        title: 'Cut the walls, working in from each edge',
+        body: 'Place the chisel on the drawn edge of the stroke, tilted over towards the centre, and slice down and inwards. Then the same from the other edge. Neither pass goes to full depth: you take two or three from each side, alternating, and the trench deepens as the two sloping faces converge. The centre line is the target the walls are converging on, not a line you cut along — it appears when they meet, and it is the proof they met evenly.',
         watch:
-          'The V tool is quicker and gives a guaranteed straight centre, but its walls are fixed at the tool’s angle, and it tears badly the moment it meets grain running the wrong way. On a curve most carvers put it down.',
+          'Take the last pass on each wall as one unbroken slice from a freshly stropped edge. A wall built out of short nibbles catches the light in bands, and nothing will remove them afterwards but cutting the whole wall deeper.',
       },
       {
-        title: 'Cut the walls to the line',
-        body: 'Each wall is cut as its own operation, from the surface down towards the centre. Work to the drawn line and stop at it; the last pass should be a single clean slice that leaves a burnished surface, not a series of nibbles.',
+        title: 'Take the bulk out first on a wide stroke',
+        body: 'On anything much over about 15 mm wide, waste the middle of the trench out roughly before you go near the drawn lines — a shallow gouge, working down the centre. It is quicker than paring a wide stroke to depth from both edges, and it leaves you cutting the walls in clean unstressed wood rather than levering out a wedge the width of your thumb.',
       },
       {
         title: 'Meet the centre exactly',
-        body: 'The two walls must meet in one line at the bottom. If one is cut deeper than the other, the centre line wanders off the middle of the stroke and the letter looks lopsided in raking light even though its outline is perfect.',
+        body: 'The two walls must meet in one line at the bottom. If one is cut deeper than the other, the centre line wanders off the middle of the stroke and the letter looks lopsided in raking light even though its outline is perfect. Sighting down the trench along its length shows this immediately; looking at it square on does not.',
       },
       {
         title: 'Cut the mitres where strokes meet',
@@ -136,7 +178,53 @@ export const PROCESS: Stage[] = [
         body: 'A serif is cut after the stroke it finishes, because it is shaped to meet that stroke and not the other way about. Set in the outer end, then cut the small sloping walls to run into the walls of the main stroke.',
       },
     ],
-  },
+};
+
+/**
+ * The same job with a parting tool. Only the middle of the sequence differs — setting
+ * in, the mitres and the serifs are the same whichever way the waste came out.
+ */
+const CUTTING_VTOOL: Stage = {
+  id: 'cutting',
+  title: 'Cut the letters',
+  summary: 'The V-incised cut with a parting tool, in the order it is made.',
+  steps: [
+    {
+      title: 'Understand what you are making',
+      body: 'An incised letter is a trench with two flat walls meeting in a line along its centre. With a V tool you establish that centre first and then open the walls out to the drawn edges, which is the reverse of the chisel method — you are working from the middle outwards rather than from the edges in.',
+    },
+    {
+      title: 'The tool sets the starting angle, not the finished one',
+      body: 'A 60° parting tool cuts a 60° trench. If the wall angle you have designed for is different, or the stroke is wider than the tool will cut at full depth, the groove is only a starting point and the finished angle still comes from the chisel work that follows. Match the tool to the design where you can: the guide gives the angle every wall wants.',
+      watch:
+        'Running the V tool to full depth in one pass, and taking the walls out to the lines from there, gives you the tool’s angle everywhere — including on strokes whose width says it should be something else.',
+    },
+    {
+      title: 'Set in the ends',
+      body: 'Exactly as for the chisel method, and before the groove: stab the ends of each stroke straight down on the drawn line so the groove breaks out at the stop cut instead of running past it. A V tool run off the end of a stroke takes a chip of the face with it.',
+    },
+    {
+      title: 'Run the centre groove',
+      body: 'Start shallow — much shallower than the finished depth — and follow the centre of the stroke. Two or three light passes beat one heavy one: the tool is being pushed by the grain on both wings at once, and a shallow cut is one you can still steer.',
+      watch:
+        'The V tool is at its worst on curves and wherever the grain reverses, because its two wings are cutting in different directions relative to the fibres at the same moment. On a round letter most carvers put it down and go to a gouge.',
+    },
+    {
+      title: 'Open the walls out to the lines',
+      body: 'From here it is the chisel method: place the chisel on the drawn edge, tilt towards the centre, and slice down to meet the groove. The groove gives you a clean edge to cut down to and takes the guesswork out of keeping the centre straight.',
+    },
+    {
+      title: 'Clean the mitre',
+      body: 'The bottom of a V-tool groove is never quite a line — there is always a small radius left by the tool’s own corner. Pare it out with the corner of a skew so the two walls really do meet, or the letter will read soft under raking light.',
+    },
+    {
+      title: 'Mitres and serifs last',
+      body: 'Junctions where strokes meet, and the serifs, are cut with a chisel after the strokes they belong to, exactly as in the chisel method. Always work into a corner, never out of it.',
+    },
+  ],
+};
+
+const AFTER_CUTTING: Stage[] = [
   {
     id: 'grain',
     title: 'Read the grain',
@@ -406,6 +494,11 @@ export const MISTAKES: Note[] = [
  * is deliberately given as a range and rounded hard. Its purpose is to stop somebody
  * starting a sixty-letter sign on a Sunday afternoon, not to schedule anything.
  */
+/** The written process, with the cutting stage matched to how you are working. */
+export function processFor(method: CarveMethod): Stage[] {
+  return [...STOCK_AND_SETOUT, method === 'vtool' ? CUTTING_VTOOL : CUTTING_WALLS, ...AFTER_CUTTING];
+}
+
 export function estimateMinutes(
   totalCutLengthMm: number,
   letterCount: number,

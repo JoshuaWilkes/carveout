@@ -1,12 +1,18 @@
 /**
  * The line down the middle of a stroke.
  *
- * A V-incised letter is not cut along its outline; it is cut along the middle of
- * each stroke, and the two walls fall away to meet under it. So the useful skeleton
- * of a letter — for a carver, as opposed to for a printer — is its medial axis:
- * the ridge of the distance-to-the-nearest-edge field. That ridge is the path the
- * point of the tool follows, and the height of the ridge at any point is the
- * half-width of the stroke there, which is precisely what fixes the depth.
+ * A V-incised letter is a trench with two sloping walls meeting in a line along the
+ * middle of each stroke. So the useful skeleton of a letter — for a carver, as opposed
+ * to for a printer — is its medial axis: the ridge of the distance-to-the-nearest-edge
+ * field. The height of that ridge at any point is the half-width of the stroke there,
+ * which is precisely what fixes the depth.
+ *
+ * What the ridge *is* depends on how you work. Cut the usual way, in from each drawn
+ * edge with a chisel, and it is the mitre — the line the two walls converge on, which
+ * appears when they meet rather than being cut directly. Cut with a parting tool and
+ * it is the groove you run first. Either way it is the same line and the same depth;
+ * only the order of operations differs, which is why the geometry here is indifferent
+ * to the choice and only the guide's wording changes with it.
  *
  * Thinning is Zhang–Suen, which is the standard way of getting a one-pixel-wide,
  * topologically faithful skeleton: it never breaks a connected stroke and never

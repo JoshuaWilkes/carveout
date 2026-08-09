@@ -9,6 +9,7 @@ import {
   type TextBoxFit,
   type TextBoxMode,
 } from './lib/textArea';
+import type { CarveMethod } from './lib/carving/technique';
 import { DEFAULT_TIMBER } from './lib/carving/timber';
 import type { Unit } from './lib/units';
 
@@ -141,11 +142,14 @@ export interface CarvingSettings {
   timberId: string;
   /** Direction the grain runs, degrees clockwise from the workpiece's width. */
   grainDeg: number;
+  /** How the trench is made, which changes what the centre line means. */
+  method: CarveMethod;
 }
 
 export const defaultCarving = (): CarvingSettings => ({
   timberId: DEFAULT_TIMBER,
   grainDeg: 0,
+  method: 'walls',
 });
 
 export interface Appearance {

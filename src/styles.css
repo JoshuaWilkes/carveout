@@ -1865,3 +1865,11 @@ textarea {
   margin-top: 8px;
   padding: 4px;
 }
+
+.guide-legend.method-note {
+  color: var(--muted);
+  border-left: 2px solid var(--accent-dim);
+  padding-left: 9px;
+  display: block;
+  margin-top: -6px;
+}

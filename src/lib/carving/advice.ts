@@ -158,6 +158,14 @@ export function adviseCarving(input: AdviceInput): Advice[] {
     });
   }
 
+  if (timber.janka >= 1500) {
+    out.push({
+      level: 'note',
+      title: `${timber.name} is hard going by hand`,
+      body: `Around ${timber.janka} lbf on the Janka scale — roughly ${(timber.janka / 410).toFixed(1)} times lime. Expect to use a mallet for the setting-in and most of the waste removal rather than hand pressure, and to strop several times per letter. Bevels nearer 25–30° will stand up better than the 20° that suits soft timber.`,
+    });
+  }
+
   if (timber.difficulty >= 4) {
     out.push({
       level: 'note',

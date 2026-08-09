@@ -846,6 +846,7 @@ export default function App() {
               advice={carvingAdvice}
               timber={timber}
               grainDeg={doc.carving.grainDeg}
+              method={doc.carving.method}
               fontName={fontName}
               projectName={doc.name}
               fmt={(mm) =>
