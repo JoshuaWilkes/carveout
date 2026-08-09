@@ -17,6 +17,8 @@
   --danger: #d9694a;
   --ok: #74a662;
   --blue: #5aa7ff;
+  /* Reference measurements, kept distinct from the outline's amber. */
+  --measure: #5ee08a;
   --radius: 8px;
   --sidebar: 344px;
   color-scheme: dark;
@@ -102,6 +104,23 @@ textarea {
   margin: 1px 0 0;
   font-size: 11.5px;
   color: var(--dim);
+}
+
+.brand-reset {
+  margin-left: auto;
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.brand-reset:hover {
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .sidebar-scroll {
@@ -813,6 +832,25 @@ textarea {
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
 }
 
+/* Drawing a region is a drag, so the browser's own image drag has to stay out of it. */
+.select-canvas.drawing {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Measuring suspends tracing entirely; the frame says so at a glance. */
+.select-canvas.measuring {
+  box-shadow:
+    0 0 0 2px var(--measure),
+    0 14px 40px rgba(0, 0, 0, 0.5);
+}
+
+.badge.tip.measuring {
+  color: var(--measure);
+  border-color: var(--measure);
+}
+
 .select-overlay,
 .preview-overlay {
   position: absolute;
@@ -872,6 +910,57 @@ textarea {
   color: #1c1409;
   background: var(--accent);
   border-color: var(--accent);
+}
+
+/* --- the interactive text box ---------------------------------------------- */
+
+/*
+ * The overlay stays transparent to the pointer so dragging the workpiece still moves
+ * the light. Only the box and its handles take the pointer, which is what makes
+ * "inside the box moves the box, outside moves the light" work without a mode switch.
+ */
+.preview-overlay.interactive {
+  pointer-events: none;
+}
+
+.tb-body,
+.tb-handle {
+  pointer-events: auto;
+}
+
+.tb-body {
+  cursor: move;
+}
+
+.tb-editor .tb-gap text,
+.tb-editor text {
+  font-family: inherit;
+  user-select: none;
+}
+
+.tb-editor.active .tb-body {
+  cursor: grabbing;
+}
+
+/* --- per-side margins ------------------------------------------------------ */
+
+.margin-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.margin-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.margin-cell > span {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
 }
 
 /* --- preview stage --------------------------------------------------------- */
@@ -992,6 +1081,60 @@ textarea {
   background: #fff;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
   flex: none;
+  position: relative;
+}
+
+/* --- hover measurement ----------------------------------------------------- */
+
+.sheet svg.measure-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.sheet svg.measure-overlay.pinned {
+  cursor: default;
+}
+
+.mo-guide {
+  stroke: #2f7fd1;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.55;
+}
+
+.mo-guide.strong {
+  stroke: #f0562d;
+  stroke-width: 1.4;
+  stroke-dasharray: none;
+  opacity: 0.9;
+}
+
+.mo-arrow {
+  stroke: #f0562d;
+  stroke-width: 1.4;
+}
+
+.mo-tick {
+  stroke: #f0562d;
+  stroke-width: 1.4;
+}
+
+.mo-chip rect {
+  fill: #f0562d;
+}
+
+.mo-chip.name rect {
+  fill: #14304d;
+}
+
+.mo-chip text {
+  fill: #fff;
+  font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .page-grid {
@@ -1174,4 +1317,559 @@ textarea {
   .stage {
     min-height: 78vh;
   }
+}
+
+/* --- carving guide ---------------------------------------------------------- */
+
+.guide-stage-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.guide-toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.guide-toolbar .spacer {
+  flex: 1;
+}
+
+.guide-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px;
+}
+
+.guide-summary {
+  margin-bottom: 18px;
+}
+
+.guide-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.guide-facts > div {
+  background: var(--panel-2);
+  padding: 9px 12px;
+}
+
+.guide-facts em {
+  display: block;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--dim);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.guide-facts strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.advice-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.advice {
+  border-left: 3px solid var(--dim);
+  background: var(--panel-2);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  padding: 9px 13px;
+}
+
+.advice strong {
+  display: block;
+  font-size: 13.5px;
+}
+
+.advice p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.advice.stop {
+  border-left-color: var(--danger);
+}
+
+.advice.warn {
+  border-left-color: var(--accent);
+}
+
+.advice.note {
+  border-left-color: var(--blue);
+}
+
+.guide-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--dim);
+  margin: 0 0 14px;
+}
+
+.guide-legend .key {
+  display: inline-block;
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  vertical-align: middle;
+  margin-right: 2px;
+}
+
+.guide-legend .key.stem {
+  background: var(--accent);
+}
+
+.guide-legend .key.curve {
+  background: var(--blue);
+}
+
+.guide-legend .key.serif {
+  background: var(--muted);
+}
+
+.guide-legend .key.turn {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: none;
+  border: 1.5px solid var(--measure);
+  transform: rotate(45deg);
+}
+
+.guide-legend .key.junction {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: none;
+  border: 1.5px solid var(--danger);
+}
+
+.plate-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.plate-card {
+  margin: 0;
+  padding: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 0.12s;
+}
+
+.plate-card:hover {
+  border-color: var(--accent-dim);
+}
+
+.plate-card.open {
+  grid-column: 1 / -1;
+  cursor: default;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  gap: 4px 18px;
+  align-items: start;
+}
+
+.plate-card figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.plate-card figcaption strong {
+  font-size: 18px;
+}
+
+.plate-card figcaption span {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.plate-card.open .cut-list {
+  grid-row: 1 / 3;
+  grid-column: 2;
+}
+
+.letter-plate {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #17140f;
+  border-radius: 5px;
+}
+
+.plate-grain line {
+  stroke: #3a3126;
+}
+
+.plate-ink {
+  fill: #2b2419;
+  stroke: #4c4132;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.plate-counter {
+  fill: none;
+  stroke: var(--blue);
+  opacity: 0.5;
+}
+
+.plate-turn {
+  fill: #17140f;
+  stroke: var(--measure);
+}
+
+.plate-junction {
+  fill: none;
+  stroke: var(--danger);
+}
+
+.plate-badge {
+  fill: #17140f;
+  stroke: var(--text);
+  opacity: 0.92;
+}
+
+.plate-badge-text {
+  fill: var(--text);
+  text-anchor: middle;
+  font-weight: 700;
+}
+
+.plate-note {
+  fill: var(--dim);
+}
+
+.cut-list {
+  margin: 0;
+  padding: 0 0 0 2px;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.cut-list h5 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  gap: 7px;
+  align-items: baseline;
+}
+
+.cut-no {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  flex: none;
+}
+
+.cut-figures {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.cut-run {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  padding-left: 9px;
+  border-left: 2px solid var(--line);
+}
+
+.cut-run em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cut-run.across {
+  border-left-color: var(--blue);
+}
+
+.cut-run.along {
+  border-left-color: var(--accent);
+}
+
+.cut-run.oblique {
+  border-left-color: var(--ok);
+}
+
+/* --- the written guide ------------------------------------------------------ */
+
+.guide-prose {
+  max-width: 74ch;
+}
+
+.guide-intro {
+  color: var(--muted);
+  margin-top: 0;
+}
+
+.guide-stage {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+
+.guide-stage h3 {
+  margin: 0 0 3px;
+  font-size: 15px;
+}
+
+.guide-stage-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.guide-stage-head p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+
+.guide-stage-head span {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  align-self: center;
+  color: var(--dim);
+  font-size: 18px;
+}
+
+.guide-steps {
+  margin: 12px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 12px;
+}
+
+.guide-steps h4,
+.note-list h4,
+.tool-list h4 {
+  margin: 0 0 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.guide-steps p,
+.note-list p,
+.tool-list p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.watch {
+  margin-top: 5px !important;
+  padding-left: 9px;
+  border-left: 2px solid var(--accent-dim);
+  color: var(--accent) !important;
+}
+
+.note-list,
+.tool-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.tool-list .tag {
+  margin-left: 7px;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+  border: 1px solid var(--accent-dim);
+  border-radius: 3px;
+  padding: 1px 5px;
+  vertical-align: middle;
+}
+
+.arc-gauge svg {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-top: 8px;
+}
+
+.arc-gauge .arc path {
+  stroke: var(--dim);
+  stroke-width: 1.2;
+}
+
+.arc-gauge .arc text {
+  fill: var(--dim);
+}
+
+.arc-gauge .arc.near path {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.arc-gauge .arc.near text {
+  fill: var(--accent);
+  font-weight: 700;
+}
+
+/* --- printing the guide ----------------------------------------------------- */
+
+@media print {
+  body.printing-guide {
+    background: #fff;
+  }
+
+  body.printing-guide .app {
+    display: block !important;
+    height: auto;
+  }
+
+  body.printing-guide #print-root {
+    display: none;
+  }
+
+  body.printing-guide .sidebar,
+  body.printing-guide .tabs,
+  body.printing-guide .guide-toolbar,
+  body.printing-guide .toast {
+    display: none !important;
+  }
+
+  body.printing-guide .stage,
+  body.printing-guide .stage-body,
+  body.printing-guide .guide-stage-root,
+  body.printing-guide .guide-scroll {
+    display: block;
+    overflow: visible;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+  }
+
+  body.printing-guide,
+  body.printing-guide .guide-facts strong,
+  body.printing-guide .advice strong,
+  body.printing-guide .guide-stage h3,
+  body.printing-guide .guide-steps h4,
+  body.printing-guide .note-list h4,
+  body.printing-guide .tool-list h4,
+  body.printing-guide .cut-list h5 {
+    color: #111;
+  }
+
+  body.printing-guide .advice p,
+  body.printing-guide .guide-steps p,
+  body.printing-guide .note-list p,
+  body.printing-guide .tool-list p,
+  body.printing-guide .cut-figures,
+  body.printing-guide .cut-run,
+  body.printing-guide .guide-facts em {
+    color: #444;
+  }
+
+  body.printing-guide .guide-facts,
+  body.printing-guide .guide-facts > div,
+  body.printing-guide .advice,
+  body.printing-guide .plate-card {
+    background: #fff;
+    border-color: #bbb;
+  }
+
+  body.printing-guide .letter-plate {
+    background: #fff;
+  }
+
+  body.printing-guide .plate-grain line {
+    stroke: #ddd;
+  }
+
+  body.printing-guide .plate-ink {
+    fill: #eee;
+    stroke: #999;
+  }
+
+  body.printing-guide .plate-badge,
+  body.printing-guide .plate-turn {
+    fill: #fff;
+  }
+
+  body.printing-guide .plate-badge {
+    stroke: #111;
+  }
+
+  body.printing-guide .plate-badge-text {
+    fill: #111;
+  }
+
+  body.printing-guide .plate-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body.printing-guide .guide-stage {
+    break-inside: avoid;
+  }
+}
+
+.arc-gauge svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-top: 8px;
+  padding: 4px;
+}
+
+.guide-legend.method-note {
+  color: var(--muted);
+  border-left: 2px solid var(--accent-dim);
+  padding-left: 9px;
+  display: block;
+  margin-top: -6px;
 }

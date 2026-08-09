@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Font } from "opentype.js";
+import GuideStage from "./components/GuideStage";
 import PreviewStage from "./components/PreviewStage";
 import SelectStage, { type Seed } from "./components/SelectStage";
 import Sidebar, { type Updaters } from "./components/Sidebar";
@@ -14,7 +15,14 @@ import {
   installCustomFont,
   loadFont,
 } from "./lib/fonts";
-import { bbox, fitPolyToRect, makeShape, type Poly } from "./lib/geometry";
+import {
+  bbox,
+  fitPolyToRect,
+  makeShape,
+  type Poly,
+  type Pt,
+  type Rect,
+} from "./lib/geometry";
 import { loadImageData, normaliseUpload, type LoadedImage } from "./lib/image";
 import {
   arrayBufferToBase64,
@@ -31,12 +39,21 @@ import {
   slugify,
   toProjectFile,
 } from "./lib/storage";
+import { adviseCarving } from "./lib/carving/advice";
+import { planLetter } from "./lib/carving/carvePlan";
+import { DEFAULT_TIMBER, findTimber, TIMBERS } from "./lib/carving/timber";
 import { buildTemplate } from "./lib/template";
-import { computeTextBox } from "./lib/textArea";
+import {
+  buildTextBoxSpace,
+  computeTextBox,
+  rectToManual,
+  type TextBoxMode,
+} from "./lib/textArea";
 import { layoutText, layoutToPath } from "./lib/textLayout";
+import { formatLength } from "./lib/units";
 import type { Doc, ProjectMeta } from "./types";
 
-type Tab = "select" | "design" | "template";
+type Tab = "select" | "design" | "template" | "guide";
 
 export default function App() {
   const [doc, setDoc] = useState<Doc>(() => newDoc());
@@ -46,6 +63,8 @@ export default function App() {
   const [font, setFont] = useState<Font | null>(null);
   const [seeds, setSeeds] = useState<Seed[]>([]);
   const [detectToken, setDetectToken] = useState(0);
+  /** Armed by the sidebar; the next drag on the photo lays down a reference line. */
+  const [measuring, setMeasuring] = useState(false);
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">(
     "idle",
@@ -70,6 +89,8 @@ export default function App() {
       textBox: (p) =>
         setDoc((d) => ({ ...d, textBox: { ...d.textBox, ...p } })),
       carve: (p) => setDoc((d) => ({ ...d, carve: { ...d.carve, ...p } })),
+      carving: (p) =>
+        setDoc((d) => ({ ...d, carving: { ...d.carving, ...p } })),
       light: (p) => setDoc((d) => ({ ...d, light: { ...d.light, ...p } })),
       appearance: (p) =>
         setDoc((d) => ({ ...d, appearance: { ...d.appearance, ...p } })),
@@ -175,8 +196,38 @@ export default function App() {
     return b.h > 0 ? b.w / b.h : null;
   }, [hasTrace, doc.outline.tracedPoly]);
 
+  /**
+   * The size the workpiece actually is.
+   *
+   * A reference measurement drawn on the photo wins over the typed width and height:
+   * it is a statement about the real piece, where the typed figures are only ever an
+   * estimate of the outline's bounding box. Deriving both axes from the one scale keeps
+   * the traced proportions exact, so the numbers can't drift apart from the shape.
+   */
+  const dims = useMemo(() => {
+    const ref = doc.scaleRef;
+    if (!hasTrace || !ref || ref.lengthMm <= 0) return doc.dims;
+    const px = Math.hypot(ref.b.x - ref.a.x, ref.b.y - ref.a.y);
+    if (px < 1) return doc.dims;
+    const pxPerMm = px / ref.lengthMm;
+    const b = bbox(doc.outline.tracedPoly);
+    return {
+      ...doc.dims,
+      widthMm: b.w / pxPerMm,
+      heightMm: b.h / pxPerMm,
+    };
+  }, [hasTrace, doc.scaleRef, doc.dims, doc.outline.tracedPoly]);
+
+  /** Millimetres per image pixel, for labelling the reference line as it is drawn. */
+  const mmPerPx = useMemo(() => {
+    const ref = doc.scaleRef;
+    if (!ref || ref.lengthMm <= 0) return null;
+    const px = Math.hypot(ref.b.x - ref.a.x, ref.b.y - ref.a.y);
+    return px >= 1 ? ref.lengthMm / px : null;
+  }, [doc.scaleRef]);
+
   const boardPoly: Poly = useMemo(() => {
-    const { widthMm, heightMm } = doc.dims;
+    const { widthMm, heightMm } = dims;
     if (hasTrace) {
       return fitPolyToRect(doc.outline.tracedPoly, {
         x: 0,
@@ -191,19 +242,45 @@ export default function App() {
       heightMm,
       doc.outline.cornerRadiusMm,
     );
-  }, [hasTrace, doc.outline, doc.dims]);
+  }, [hasTrace, doc.outline, dims]);
+
+  /**
+   * The space the lettering is allowed to occupy, built once per shape-and-margin
+   * change. Both the automatic placement and the interactive box test against this same
+   * grid, so what the app chooses and what a hand-placed box is permitted to do can
+   * never drift apart.
+   */
+  const textBoxSpace = useMemo(
+    () => buildTextBoxSpace(boardPoly, doc.textBox.margins),
+    [boardPoly, doc.textBox.margins],
+  );
 
   const textBoxResult = useMemo(
     () =>
       computeTextBox({
         poly: boardPoly,
         mode: doc.textBox.mode,
-        marginMm: doc.textBox.marginMm,
-        manual: doc.textBox.manual ?? undefined,
+        margins: doc.textBox.margins,
+        fit: doc.textBox.fit,
+        manual: doc.textBox.manual,
+        space: textBoxSpace,
       }),
-    [boardPoly, doc.textBox],
+    [boardPoly, doc.textBox, textBoxSpace],
   );
   const textBox = textBoxResult.rect;
+
+  /** Where the automatic search would put the box, whatever mode is in force. */
+  const autoBox = useMemo(
+    () =>
+      computeTextBox({
+        poly: boardPoly,
+        mode: 'auto',
+        margins: doc.textBox.margins,
+        fit: doc.textBox.fit,
+        space: textBoxSpace,
+      }).rect,
+    [boardPoly, doc.textBox.margins, doc.textBox.fit, textBoxSpace],
+  );
 
   const layout = useMemo(
     () => (font ? layoutText(font, textBox, doc.typography) : null),
@@ -221,8 +298,8 @@ export default function App() {
     () =>
       buildTemplate({
         boardPoly,
-        widthMm: doc.dims.widthMm,
-        heightMm: doc.dims.heightMm,
+        widthMm: dims.widthMm,
+        heightMm: dims.heightMm,
         layout,
         glyphPath,
         textBox,
@@ -233,13 +310,78 @@ export default function App() {
       }),
     [
       boardPoly,
-      doc.dims,
+      dims,
       layout,
       glyphPath,
       textBox,
       doc.unit,
       doc.template,
       doc.name,
+      fontName,
+    ],
+  );
+
+  /* --- the carving guide ------------------------------------------------------ */
+
+  /**
+   * One plan per distinct character in the lettering.
+   *
+   * Taking the characters from the finished layout rather than from the typed text
+   * means the letter-case transform, and any ligature the font substituted in, are
+   * already applied — the plates describe the glyphs that will really be on the board.
+   */
+  const timber = useMemo(
+    () => findTimber(doc.carving.timberId) ?? findTimber(DEFAULT_TIMBER) ?? TIMBERS[0],
+    [doc.carving.timberId],
+  );
+
+  const letterPlans = useMemo(() => {
+    if (!font || !layout) return [];
+    const seen = new Set<string>();
+    const chars: string[] = [];
+    for (const line of layout.lines) {
+      for (const word of line.words) {
+        for (const glyph of word.glyphs) {
+          const ch = glyph.char;
+          if (!ch || ch.trim() === "" || seen.has(ch)) continue;
+          seen.add(ch);
+          chars.push(ch);
+        }
+      }
+    }
+    return chars.map((ch) =>
+      planLetter(font, ch, {
+        fontSizeMm: layout.fontSize,
+        carve: doc.carve,
+        grainDeg: doc.carving.grainDeg,
+      }),
+    );
+  }, [font, layout, doc.carve, doc.carving.grainDeg]);
+
+  const carvingAdvice = useMemo(
+    () =>
+      adviseCarving({
+        layout,
+        plans: letterPlans,
+        carve: doc.carve,
+        timber,
+        thicknessMm: dims.thicknessMm,
+        fmt: (mm) =>
+          formatLength(mm, doc.unit, {
+            fractional: doc.template.fractional,
+            denom: doc.template.denom,
+          }),
+        fontName,
+      }),
+    [
+      layout,
+      letterPlans,
+      doc.carve,
+      timber,
+      dims.thicknessMm,
+      doc.unit,
+      doc.template.fractional,
+      doc.template.denom,
       fontName,
     ],
   );
@@ -294,6 +436,55 @@ export default function App() {
     });
   }, []);
 
+  /**
+   * A freshly drawn reference keeps whatever length was last typed, so redrawing a line
+   * that was slightly off does not also throw away the measurement that went with it.
+   */
+  const handleScaleRef = useCallback((a: Pt, b: Pt) => {
+    setMeasuring(false);
+    setDoc((d) => ({
+      ...d,
+      scaleRef: { a, b, lengthMm: d.scaleRef?.lengthMm ?? 100 },
+    }));
+  }, []);
+
+  /**
+   * The interactive box hands back millimetres on the workpiece; the document keeps
+   * fractions of it, so the layout survives the piece being resized underneath it.
+   */
+  const handleTextBoxDrag = useCallback(
+    (rect: Rect) => {
+      const outer = { x: 0, y: 0, w: dims.widthMm, h: dims.heightMm };
+      update.textBox({ manual: rectToManual(rect, outer) });
+    },
+    [dims.widthMm, dims.heightMm, update],
+  );
+
+  /** Switch to a hand-placed box, starting from wherever the automatic one landed. */
+  const handleTextBoxMode = useCallback(
+    (mode: TextBoxMode) => {
+      if (mode !== "manual") {
+        update.textBox({ mode });
+        return;
+      }
+      const outer = { x: 0, y: 0, w: dims.widthMm, h: dims.heightMm };
+      setDoc((d) => ({
+        ...d,
+        textBox: {
+          ...d.textBox,
+          mode,
+          manual: d.textBox.manual ?? rectToManual(autoBox, outer),
+        },
+      }));
+    },
+    [autoBox, dims.widthMm, dims.heightMm, update],
+  );
+
+  const handleResetTextBox = useCallback(() => {
+    const outer = { x: 0, y: 0, w: dims.widthMm, h: dims.heightMm };
+    update.textBox({ manual: rectToManual(autoBox, outer) });
+  }, [autoBox, dims.widthMm, dims.heightMm, update]);
+
   const handleUpload = async (file: File) => {
     try {
       const { dataUrl, width, height } = await normaliseUpload(file);
@@ -302,6 +493,10 @@ export default function App() {
         ...d,
         image: { dataUrl, width, height, name: file.name },
         outline: { ...d.outline, source: "photo", tracedPoly: [] },
+        // A region drawn over the old photo means nothing over the new one, and neither
+        // does a scale measured off it — the new shot has its own px/mm.
+        selection: { ...d.selection, region: null },
+        scaleRef: null,
       }));
       setTab("select");
     } catch (err) {
@@ -315,6 +510,8 @@ export default function App() {
       ...d,
       image: null,
       outline: { ...d.outline, source: "shape", tracedPoly: [] },
+      selection: { ...d.selection, region: null },
+      scaleRef: null,
     }));
   };
 
@@ -410,6 +607,29 @@ export default function App() {
     setProjectId(newId());
   };
 
+  /**
+   * Put everything back to how the app starts, in place.
+   *
+   * Deliberately keeps the current project id rather than minting a new one: the
+   * complaint this answers is that the app quietly reloads the last session, and
+   * starting a fresh id would leave that session sitting in the project list to be
+   * restored again later. Reusing the slot means the reset is what gets remembered.
+   */
+  const handleResetAll = () => {
+    const ok = window.confirm(
+      "Reset every setting back to its default and clear the photo, text and outline?\n\nOther saved projects are left alone.",
+    );
+    if (!ok) return;
+    clearCustomFont();
+    setSeeds([]);
+    setMeasuring(false);
+    setDoc(newDoc());
+    setTab("design");
+    setAnimate(false);
+    setAnimateSpeed(0.7);
+    setError(null);
+  };
+
   const handleExportProject = () => {
     const custom = customFontData();
     const payload: Doc =
@@ -464,6 +684,17 @@ export default function App() {
     <div className="app">
       <Sidebar
         doc={doc}
+        dims={dims}
+        measuring={measuring}
+        onMeasure={() => {
+          setTab("select");
+          setMeasuring(true);
+        }}
+        onCancelMeasure={() => setMeasuring(false)}
+        onClearScaleRef={() => {
+          setMeasuring(false);
+          update.set({ scaleRef: null });
+        }}
         update={update}
         layout={layout}
         hasImage={!!doc.image}
@@ -481,8 +712,13 @@ export default function App() {
         }}
         onResetSelection={() => {
           setSeeds([]);
+          update.selection({ region: null });
           handleOutline([]);
         }}
+        onClearRegion={() => update.selection({ region: null })}
+        onResetAll={handleResetAll}
+        onTextBoxMode={handleTextBoxMode}
+        onResetTextBox={handleResetTextBox}
         onCustomFont={handleCustomFont}
         onWidth={setWidth}
         onHeight={setHeight}
@@ -517,6 +753,12 @@ export default function App() {
           >
             Measured template
           </button>
+          <button
+            className={tab === "guide" ? "tab active" : "tab"}
+            onClick={() => setTab("guide")}
+          >
+            Carving guide
+          </button>
           <div className="tab-spacer" />
           {layout?.overflow && (
             <span className="tab-warn">{layout.overflowReason}</span>
@@ -524,6 +766,11 @@ export default function App() {
           {textBoxResult.degraded && (
             <span className="tab-warn">
               No room for text at that margin — using the bounding box instead
+            </span>
+          )}
+          {textBoxResult.outside && (
+            <span className="tab-warn">
+              The text area reaches past the workpiece
             </span>
           )}
         </nav>
@@ -535,16 +782,22 @@ export default function App() {
               settings={doc.selection}
               seeds={seeds}
               onSeedsChange={setSeeds}
+              onRegionChange={(region) => update.selection({ region })}
               onOutline={handleOutline}
               autoDetectToken={detectToken}
               savedPoly={doc.outline.tracedPoly}
+              measuring={measuring}
+              scaleRef={doc.scaleRef}
+              mmPerPx={mmPerPx}
+              unit={doc.unit}
+              onScaleRef={handleScaleRef}
             />
           )}
           {tab === "design" && (
             <PreviewStage
               boardPoly={boardPoly}
-              widthMm={doc.dims.widthMm}
-              heightMm={doc.dims.heightMm}
+              widthMm={dims.widthMm}
+              heightMm={dims.heightMm}
               layout={layout}
               font={font}
               textBox={textBox}
@@ -561,6 +814,12 @@ export default function App() {
               letterOpacity={doc.appearance.letterOpacity}
               wood={doc.appearance.wood}
               showTextBox={doc.template.showTextBox}
+              editBox={doc.textBox.mode === "manual"}
+              textBoxSpace={textBoxSpace}
+              margins={doc.textBox.margins}
+              constrainTextBox={doc.textBox.constrainToPiece}
+              unit={doc.unit}
+              onTextBoxChange={handleTextBoxDrag}
               onCanvasReady={(c) => {
                 previewCanvas.current = c;
               }}
@@ -571,11 +830,31 @@ export default function App() {
               built={built}
               layout={layout}
               textBox={textBox}
+              widthMm={dims.widthMm}
+              heightMm={dims.heightMm}
+              template={doc.template}
               unit={doc.unit}
               fractional={doc.template.fractional}
               denom={doc.template.denom}
               print={doc.print}
               projectName={doc.name}
+            />
+          )}
+          {tab === "guide" && (
+            <GuideStage
+              plans={letterPlans}
+              advice={carvingAdvice}
+              timber={timber}
+              grainDeg={doc.carving.grainDeg}
+              method={doc.carving.method}
+              fontName={fontName}
+              projectName={doc.name}
+              fmt={(mm) =>
+                formatLength(mm, doc.unit, {
+                  fractional: doc.template.fractional,
+                  denom: doc.template.denom,
+                })
+              }
             />
           )}
         </div>
