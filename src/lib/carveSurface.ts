@@ -91,8 +91,14 @@ export interface SurfaceInput {
   boardAlpha: Uint8ClampedArray;
 }
 
-/** Depth in mm at a given distance from the nearest wall, for the chosen tooling. */
-function depthAt(distMm: number, params: CarveParams): number {
+/**
+ * Depth in mm at a given distance from the nearest wall, for the chosen tooling.
+ *
+ * Shared with the carving guide, which needs the depth at the centre of a stroke —
+ * where the distance to the wall is exactly the half-width. Two readings of one
+ * number rather than two estimates of one thing.
+ */
+export function depthAt(distMm: number, params: CarveParams): number {
   const max = params.maxDepthMm;
   if (distMm <= 0) return 0;
 

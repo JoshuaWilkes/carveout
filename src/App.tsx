@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Font } from "opentype.js";
+import GuideStage from "./components/GuideStage";
 import PreviewStage from "./components/PreviewStage";
 import SelectStage, { type Seed } from "./components/SelectStage";
 import Sidebar, { type Updaters } from "./components/Sidebar";
@@ -38,6 +39,9 @@ import {
   slugify,
   toProjectFile,
 } from "./lib/storage";
+import { adviseCarving } from "./lib/carving/advice";
+import { planLetter } from "./lib/carving/carvePlan";
+import { DEFAULT_TIMBER, findTimber, TIMBERS } from "./lib/carving/timber";
 import { buildTemplate } from "./lib/template";
 import {
   buildTextBoxSpace,
@@ -46,9 +50,10 @@ import {
   type TextBoxMode,
 } from "./lib/textArea";
 import { layoutText, layoutToPath } from "./lib/textLayout";
+import { formatLength } from "./lib/units";
 import type { Doc, ProjectMeta } from "./types";
 
-type Tab = "select" | "design" | "template";
+type Tab = "select" | "design" | "template" | "guide";
 
 export default function App() {
   const [doc, setDoc] = useState<Doc>(() => newDoc());
@@ -84,6 +89,8 @@ export default function App() {
       textBox: (p) =>
         setDoc((d) => ({ ...d, textBox: { ...d.textBox, ...p } })),
       carve: (p) => setDoc((d) => ({ ...d, carve: { ...d.carve, ...p } })),
+      carving: (p) =>
+        setDoc((d) => ({ ...d, carving: { ...d.carving, ...p } })),
       light: (p) => setDoc((d) => ({ ...d, light: { ...d.light, ...p } })),
       appearance: (p) =>
         setDoc((d) => ({ ...d, appearance: { ...d.appearance, ...p } })),
@@ -310,6 +317,71 @@ export default function App() {
       doc.unit,
       doc.template,
       doc.name,
+      fontName,
+    ],
+  );
+
+  /* --- the carving guide ------------------------------------------------------ */
+
+  /**
+   * One plan per distinct character in the lettering.
+   *
+   * Taking the characters from the finished layout rather than from the typed text
+   * means the letter-case transform, and any ligature the font substituted in, are
+   * already applied — the plates describe the glyphs that will really be on the board.
+   */
+  const timber = useMemo(
+    () => findTimber(doc.carving.timberId) ?? findTimber(DEFAULT_TIMBER) ?? TIMBERS[0],
+    [doc.carving.timberId],
+  );
+
+  const letterPlans = useMemo(() => {
+    if (!font || !layout) return [];
+    const seen = new Set<string>();
+    const chars: string[] = [];
+    for (const line of layout.lines) {
+      for (const word of line.words) {
+        for (const glyph of word.glyphs) {
+          const ch = glyph.char;
+          if (!ch || ch.trim() === "" || seen.has(ch)) continue;
+          seen.add(ch);
+          chars.push(ch);
+        }
+      }
+    }
+    return chars.map((ch) =>
+      planLetter(font, ch, {
+        fontSizeMm: layout.fontSize,
+        carve: doc.carve,
+        grainDeg: doc.carving.grainDeg,
+      }),
+    );
+  }, [font, layout, doc.carve, doc.carving.grainDeg]);
+
+  const carvingAdvice = useMemo(
+    () =>
+      adviseCarving({
+        layout,
+        plans: letterPlans,
+        carve: doc.carve,
+        timber,
+        thicknessMm: dims.thicknessMm,
+        fmt: (mm) =>
+          formatLength(mm, doc.unit, {
+            fractional: doc.template.fractional,
+            denom: doc.template.denom,
+          }),
+        fontName,
+      }),
+    [
+      layout,
+      letterPlans,
+      doc.carve,
+      timber,
+      dims.thicknessMm,
+      doc.unit,
+      doc.template.fractional,
+      doc.template.denom,
       fontName,
     ],
   );
@@ -681,6 +753,12 @@ export default function App() {
           >
             Measured template
           </button>
+          <button
+            className={tab === "guide" ? "tab active" : "tab"}
+            onClick={() => setTab("guide")}
+          >
+            Carving guide
+          </button>
           <div className="tab-spacer" />
           {layout?.overflow && (
             <span className="tab-warn">{layout.overflowReason}</span>
@@ -760,6 +838,22 @@ export default function App() {
               denom={doc.template.denom}
               print={doc.print}
               projectName={doc.name}
+            />
+          )}
+          {tab === "guide" && (
+            <GuideStage
+              plans={letterPlans}
+              advice={carvingAdvice}
+              timber={timber}
+              grainDeg={doc.carving.grainDeg}
+              fontName={fontName}
+              projectName={doc.name}
+              fmt={(mm) =>
+                formatLength(mm, doc.unit, {
+                  fractional: doc.template.fractional,
+                  denom: doc.template.denom,
+                })
+              }
             />
           )}
         </div>

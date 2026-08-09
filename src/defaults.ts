@@ -12,6 +12,7 @@ import {
   defaultTextBox,
   type Appearance,
   type Dimensions,
+  defaultCarving,
   type Doc,
   type TextBoxSettings,
 } from './types';
@@ -40,6 +41,7 @@ export function newDoc(): Doc {
     typography: defaultTypography(),
     textBox: defaultTextBox(),
     carve: defaultCarveParams(),
+    carving: defaultCarving(),
     light: defaultLight(),
     appearance: defaultAppearance(),
     template: defaultTemplateSettings(),
@@ -104,6 +106,7 @@ export function migrateDoc(input: Partial<Doc> | undefined): Doc {
     typography: { ...base.typography, ...input.typography },
     textBox: migrateTextBox(input.textBox, dims),
     carve: { ...base.carve, ...input.carve },
+    carving: { ...base.carving, ...input.carving },
     light: { ...base.light, ...input.light },
     appearance: {
       ...base.appearance,

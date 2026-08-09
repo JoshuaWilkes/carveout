@@ -4,6 +4,7 @@ import type {
   LightParams,
   WoodOptions,
 } from "../lib/carveSurface";
+import { timberGroups, type Timber } from "../lib/carving/timber";
 import type { BoardShape } from "../lib/geometry";
 import { PAGE_SIZES, type PageSizeId, type PrintSettings } from "../lib/print";
 import type { TemplateSettings } from "../lib/template";
@@ -17,6 +18,7 @@ import {
 import { formatLength, type Unit } from "../lib/units";
 import type {
   Appearance,
+  CarvingSettings,
   Dimensions,
   Doc,
   OutlineState,
@@ -48,6 +50,7 @@ export interface Updaters {
   outline: (p: Partial<OutlineState>) => void;
   textBox: (p: Partial<TextBoxSettings>) => void;
   carve: (p: Partial<CarveParams>) => void;
+  carving: (p: Partial<CarvingSettings>) => void;
   light: (p: Partial<LightParams>) => void;
   appearance: (p: Partial<Appearance>) => void;
   wood: (p: Partial<WoodOptions>) => void;
@@ -127,8 +130,15 @@ const SHAPES: Array<{ value: BoardShape; label: string }> = [
   { value: "shield", label: "Shield" },
 ];
 
+/** One line on what the chosen timber is like to carve letters in. */
+const TIMBER_HINT = (t: Timber | undefined): string | undefined =>
+  t && `${t.note}${t.caution ? ` ${t.caution}` : ""}`;
+
 export default function Sidebar(props: Props) {
   const { doc, dims, update, layout } = props;
+  const currentTimber = timberGroups()
+    .flatMap((g) => g.timbers)
+    .find((t) => t.id === doc.carving.timberId);
   const unit = doc.unit;
   /** A reference line is down and the width and height are being derived from it. */
   const calibrated = !!doc.scaleRef && props.hasTrace;
@@ -760,6 +770,42 @@ export default function Sidebar(props: Props) {
 
         {/* ---------------------------------------------------------------- */}
         <Section title="Carving" step={5} defaultOpen={false}>
+          <Field
+            label="Timber"
+            hint={TIMBER_HINT(currentTimber)}
+          >
+            <select
+              className="select"
+              value={doc.carving.timberId}
+              onChange={(e) => update.carving({ timberId: e.target.value })}
+            >
+              {timberGroups().map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.timbers.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                      {t.also ? ` (${t.also})` : ""}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Grain direction"
+            hint="Which way the fibres run on the real board. This decides which way half the cuts are made, and it is the one thing a photograph cannot tell the app."
+          >
+            <Slider
+              value={doc.carving.grainDeg}
+              min={0}
+              max={175}
+              step={5}
+              onChange={(v) => update.carving({ grainDeg: v })}
+              format={(v) =>
+                v === 0 ? "along the width" : v === 90 ? "up the height" : `${v}°`
+              }
+            />
+          </Field>
           <Field label="Cut">
             <Segmented
               value={doc.carve.mode}

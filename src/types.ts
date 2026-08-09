@@ -9,6 +9,7 @@ import {
   type TextBoxFit,
   type TextBoxMode,
 } from './lib/textArea';
+import { DEFAULT_TIMBER } from './lib/carving/timber';
 import type { Unit } from './lib/units';
 
 export interface ImageRef {
@@ -128,6 +129,25 @@ export const defaultTextBox = (): TextBoxSettings => ({
   constrainToPiece: true,
 });
 
+/**
+ * What the piece is made of and which way its fibres run.
+ *
+ * Kept apart from `appearance.wood`, which only decides what the procedural timber
+ * looks like when there is no photo. This is about the real board: the species drives
+ * the carving advice, and the grain direction decides which way half the cuts are
+ * made. Neither can be recovered from a photograph, so both are asked for.
+ */
+export interface CarvingSettings {
+  timberId: string;
+  /** Direction the grain runs, degrees clockwise from the workpiece's width. */
+  grainDeg: number;
+}
+
+export const defaultCarving = (): CarvingSettings => ({
+  timberId: DEFAULT_TIMBER,
+  grainDeg: 0,
+});
+
 export interface Appearance {
   /** Use the uploaded photo as the surface, rather than procedural timber. */
   usePhoto: boolean;
@@ -161,6 +181,7 @@ export interface Doc {
   typography: TypographyOptions;
   textBox: TextBoxSettings;
   carve: CarveParams;
+  carving: CarvingSettings;
   light: LightParams;
   appearance: Appearance;
   template: TemplateSettings;

@@ -6,8 +6,9 @@ printing a measured template you can mark out from by hand.
 Photograph the workpiece, magic-wand its outline, tell the app how big it actually
 is, type your text, and it fits the lettering to the space the way a word processor
 fits a paragraph to a page. You get a live preview of the cut under a light you can
-move around, and a 1:1 printable sheet with rulers, baselines and a marking-out
-schedule.
+move around, a 1:1 printable sheet with rulers, baselines and a marking-out
+schedule, and a carving guide that takes your letters apart into the strokes they
+are made of and tells you how to cut each one.
 
 It runs entirely in your browser. No account, no upload, no server — the photo, the
 fonts and the measurements never leave the machine.
@@ -36,6 +37,7 @@ of any static host.
 | `npm run dev`              | Development server                              |
 | `npm run build`            | Type-check and build to `dist/`                 |
 | `npm run verify`           | Run the layout verification harness (see below) |
+| `npm run verify:strokes`   | Verify the carving guide's geometry             |
 | `npm run typecheck`        | Types only                                      |
 | `./scripts/fetch-fonts.sh` | Re-download the bundled lettering styles        |
 
@@ -68,9 +70,11 @@ once your margin is held back from the edge, so lettering on a tapered or shaped
 board can't overhang it. _Full width_ uses the bounding box instead, which gives you
 more room if you're happy to judge the edges yourself.
 
-**5 · Carving.** Incised or raised, V-groove / round / flat bottom, bit angle and
-maximum depth. These aren't decoration — the preview's geometry is computed from
-them, so a 60° V-bit really does cut deeper than a 90° one for the same stroke.
+**5 · Carving.** Pick the timber and say which way its grain runs, then choose
+incised or raised, V-groove / round / flat bottom, tool angle and maximum depth.
+These aren't decoration — the preview's geometry is computed from them, so a 60°
+V-bit really does cut deeper than a 90° one for the same stroke, and the guide's
+advice changes with the species you pick.
 
 **6 · Finish and light.** Carve into the photographed timber or into procedural
 wood, add paint or stain to the letters, then drag the light around — either on the
@@ -80,7 +84,15 @@ pad in the sidebar or directly on the workpiece — or set it orbiting.
 then print at 1:1. Anything larger than a sheet is tiled across as many pages as it
 needs, with overlap bands and alignment crosshairs to butt them together.
 
-**9 · Project.** Everything saves to the browser automatically. Export a project as
+**9 · Carving guide.** A fourth tab that answers "so how do I actually cut this".
+It takes your letters apart into the strokes they're made of and draws each one:
+where the trench runs, what order to cut in, which way to travel, where a curve
+turns through the grain and the direction has to change, and where the deep spots
+are. Alongside it: what's specifically wrong or notable about *your* design, the
+whole process from stock preparation to finish, the tools, the timber, and the
+mistakes everyone makes. It prints.
+
+**10 · Project.** Everything saves to the browser automatically. Export a project as
 a single `.json` file (photo and any custom font embedded) and import it anywhere.
 
 ---
@@ -136,6 +148,41 @@ lights up while the opposite wall falls into shadow, and the whole thing flips a
 the light swings past. Building the surface only reruns when the lettering or the
 tooling changes; shading is a cheap per-pixel pass, so the light moves at frame rate.
 
+### A letter is taken apart into the cuts it is made of
+
+An incised letter isn't cut along its outline. It's cut along the middle of each
+stroke, and the two walls fall away to meet under it — so the line that matters to
+a carver is the medial axis, and the height of that ridge above the floor is the
+half-width of the stroke, which is exactly what fixes the depth.
+
+Getting from an outline to a list of cuts takes three steps. The filled letter is
+thinned to a one-pixel ridge (Zhang–Suen, which never breaks a stroke or closes a
+counter). Branches are then chained back together through junctions by continuity,
+because the medial axis of an H breaks each upright in two at the crossbar and a
+carver cuts each upright as one stroke — the test is against each branch's whole
+shape, since the axis rounds every inside corner and a tangent read at the corner
+makes the right angle at the foot of an L look like 58°. Finally serifs are taken
+off: they fork out of a bracketed stem so smoothly that no angle rule can separate
+them, so they're pruned and what remains of them is the flare in the ink, read
+straight off the mask.
+
+The analysis runs in em units and is cached per typeface, so it survives any change
+of size, timber or tooling — the same bargain the layout engine makes.
+
+### Where a curve changes direction is geometry, not lore
+
+Wood fibres are bundles of straws: cut so the tool severs them and the wall comes
+back burnished, cut so it lifts them and the timber splits ahead of the edge. On a
+curve the relationship changes continuously, and it reverses where the stroke comes
+round to run *along* the grain. Those points depend only on the shape of the letter
+and the direction you say the grain runs, so the app can mark them exactly — which
+is why a round letter takes four cuts a side rather than one.
+
+What it deliberately doesn't do is tell you which of the two directions is right.
+That depends on grain running out of the face at an angle no drawing can know. The
+guide gives the rule, marks the changeover, and says what the bench test is: a cut
+going the wrong way tears instead of slicing, and the answer is to turn round.
+
 ### The magic wand is built for photographs, not flat colour
 
 Two things matter on a real photo. First, the colour metric splits into luma and
@@ -173,6 +220,23 @@ justified lines span the measure exactly.
 The curve-extrema solver is shared with the app rather than reimplemented in the
 harness; that maths is textbook, and two copies would only drift.
 
+`npm run verify:strokes` does the same for the carving guide, over 13 fonts × 65
+characters. It checks that every centreline lies inside the letter it belongs to —
+against a copy rasterised at a different resolution, so a result that depends on the
+sampling grid shows up — that doubling the letter size doubles every length, width
+and radius exactly, that depth is the half-width over the tangent of the half angle
+and never exceeds the limit, that the runs cover the cut, and that every counter's
+quoted inscribed circle is really empty.
+
+```
+45902/45902 checks passed
+worst excursion outside the outline: 4.150 mm on a 100 mm em  (ebgaramond ‘&’)
+```
+
+The ampersand is the one glyph whose skeleton is a genuine tangle of overlapping
+loops; every letter, figure and mark comes in under 0.7 mm. The worst excursion is
+printed every run so a regression anywhere else is visible immediately.
+
 ---
 
 ## Things worth knowing before you cut
@@ -189,6 +253,11 @@ harness; that maths is textbook, and two copies would only drift.
   rounded to your chosen denominator independently, so a left edge plus a width may
   not equal the right edge to the last sixteenth. Choose a finer denominator, or work
   in mm, if that matters.
+- **The carving guide's order and directions are conventions, not laws.** The
+  geometry in it is exact — widths, depths, arc radii, the angle every stroke makes
+  with the grain, and where a curve turns through it. The order to cut in is the
+  usual teaching, and the direction to travel is a starting suggestion. Your board
+  has the final say, and it tells you by tearing.
 - **Auto text area is deliberately conservative.** On a tapered or curved board the
   largest guaranteed-safe rectangle can be noticeably smaller than the space looks.
   Reduce the margin, or switch to _Full width_, if you'd rather judge the edges by eye.
@@ -208,6 +277,14 @@ src/
     magicWand.ts        flood selection, hole filling, component pruning
     trace.ts            Moore-neighbour contour tracing, smoothing, simplification
     textArea.ts         largest inscribed rectangle inside the outline
+    carving/
+      raster.ts         glyph outline → filled mask, non-zero winding
+      medialAxis.ts     thinning, skeleton graph, node merging and pruning
+      glyphShape.ts     a letter taken apart into strokes, in em units
+      carvePlan.ts      strokes → cuts: size, depth, grain, order, direction
+      timber.ts         species, and what each is like to carve letters in
+      technique.ts      the process, the tools, sharpening, safety, mistakes
+      advice.ts         what is specifically wrong with *this* design
     template.ts         the measured 1:1 sheet, and the marking-out schedule
     print.ts            page tiling with overlap and alignment marks
     geometry.ts         polygons, stock board shapes
@@ -216,7 +293,8 @@ src/
     storage.ts          IndexedDB projects, import/export
   components/           React UI
 scripts/
-  verify-layout.ts      the verification harness
+  verify-layout.ts      the layout verification harness
+  verify-strokes.ts     the carving-guide verification harness
   fetch-fonts.sh        reproduces the bundled font set
 ```
 

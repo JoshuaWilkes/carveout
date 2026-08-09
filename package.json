@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "verify": "esbuild scripts/verify-layout.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/carveout-verify.mjs --log-level=warning && node node_modules/.cache/carveout-verify.mjs"
+    "verify": "esbuild scripts/verify-layout.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/carveout-verify.mjs --log-level=warning && node node_modules/.cache/carveout-verify.mjs",
+    "verify:strokes": "esbuild scripts/verify-strokes.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/carveout-verify-strokes.mjs --log-level=warning && node node_modules/.cache/carveout-verify-strokes.mjs"
   },
   "dependencies": {
     "opentype.js": "1.3.4",
